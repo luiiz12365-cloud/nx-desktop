@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111114;color:#f4f4f5;font:14px 'Plus Jakarta Sans','Segoe UI',sans-serif;height:100vh;display:flex;flex-direction:column;border:1px solid #2a2a30;user-select:none}
+header{padding:18px 22px;border-bottom:1px solid #1d1d21}
+h1{font-size:19px;letter-spacing:-.02em}
+header p,.som small{color:#8c8c95;font-size:13px}
+main{flex:1;overflow:auto;padding:4px 22px 18px}
+h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8c8c95;margin:16px 0 10px}
+.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.item{background:#151518;border:2px solid #2a2a30;border-radius:12px;padding:8px;color:inherit;font:inherit;cursor:pointer;min-width:0;text-align:left}
+.item:hover{border-color:#4a4b52}
+.item.sel{border-color:#e50914}
+.item .mini{width:100%;aspect-ratio:16/9;object-fit:contain;background:#0a0a0c;border-radius:7px;display:block}
+.nome{display:flex;align-items:center;gap:7px;margin-top:8px;font-weight:600;font-size:12.5px}
+.nome img{width:16px;height:16px}
+.nome span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer{display:flex;align-items:center;gap:10px;padding:14px 22px;border-top:1px solid #1d1d21}
+.som{flex:1;min-width:0;position:relative;display:flex;align-items:center;gap:12px;cursor:pointer;padding:9px 14px 9px 10px;border:1px solid #4a2327;background:linear-gradient(180deg,#1a1113,#151518);border-radius:12px;transition:border-color .15s,background .15s}
+.som:hover{border-color:#6a2d33}
+.som:has(#chk:not(:checked)){border-color:#2a2a30;background:#151518}
+.som input{position:absolute;opacity:0;pointer-events:none}
+.som .ic{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#2a1215;color:#ff2a36;transition:background .15s,color .15s}
+.som .ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.som .ic .x{opacity:0}
+.som .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.som .tx b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.som .tx small{display:block;font-size:12px;color:#8c8c95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.som .sw{flex:none;width:40px;height:23px;border-radius:999px;background:#e50914;padding:3px;transition:background .18s}
+.som .sw i{display:block;width:17px;height:17px;border-radius:50%;background:#fff;transform:translateX(17px);transition:transform .18s,background .18s}
+#chk:not(:checked)~.sw{background:#2a2a30}
+#chk:not(:checked)~.sw i{transform:none;background:#8c8c95}
+#chk:not(:checked)~.ic{background:#1d1d22;color:#5d5d66}
+#chk:not(:checked)~.ic .w{opacity:0}
+#chk:not(:checked)~.ic .x{opacity:1}
+#chk:focus-visible~.sw{outline:2px solid #6a6a74;outline-offset:2px}
+footer button{height:38px;padding:0 18px;border-radius:10px;font:600 13px 'Segoe UI',sans-serif;cursor:pointer;color:#f4f4f5;background:#151518;border:1px solid #2a2a30}
+footer #ok{background:#e50914;border-color:#e50914}
+footer #ok:disabled{opacity:.5;cursor:not-allowed}
+::-webkit-scrollbar{width:8px}
+::-webkit-scrollbar-thumb{background:#4a4b52;border-radius:8px}
+</style></head><body>
+<header><h1>Escolha o que transmitir</h1><p>Quem assistir vai ver o que você escolher.</p></header>
+<main><p id="espera" style="color:#8c8c95;padding-top:18px">Procurando telas e janelas…</p><section id="st" hidden><h2>Telas</h2><div class="grade" id="telas"></div></section>
+<section id="sj" hidden><h2>Janelas</h2><div class="grade" id="janelas"></div></section></main>
+<footer><label class="som" id="som"><input type="checkbox" id="chk" checked>
+<span class="ic"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><g class="w"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g><path class="x" d="M22 9l-6 6M16 9l6 6"/></svg></span>
+<span class="tx"><b id="tit">Compartilhar o som do computador</b><small id="dica">Quem assiste ouve o que está tocando.</small></span>
+<span class="sw"><i></i></span></label>
+<span id="esp" style="flex:1" hidden></span><button id="no">Cancelar</button><button id="ok" disabled>Compartilhar</button></footer>
+<script>
+const $ = id => document.getElementById(id);
+let escolhido = null, temSom = false;
+const enviar = () => escolhido && seletor.responder({ id: escolhido, som: temSom && $('chk').checked });
+let ehTela = true;
+const rotulo = () => {
+  $('tit').textContent = ehTela ? 'Compartilhar o som do computador' : 'Compartilhar o som desta janela';
+  $('dica').textContent = !$('chk').checked ? 'Sem som: quem assiste só vê a tela.'
+    : ehTela ? 'Quem assiste ouve o que está tocando.' : 'Só o som dela vai para a live. O resto fica de fora.';
+};
+$('chk').onchange = rotulo;
+$('no').onclick = () => seletor.responder(null);
+$('ok').onclick = enviar;
+addEventListener('keydown', e => { if (e.key === 'Escape') seletor.responder(null); });
+seletor.dados().then(d => {
+  temSom = d.temSom;
+  if (!temSom) { $('som').style.display = 'none'; $('esp').hidden = false; }
+  for (const f of d.fontes) {
+    const b = document.createElement('button'); b.className = 'item';
+    const mini = document.createElement('img'); mini.className = 'mini'; mini.src = f.miniatura; mini.alt = '';
+    const nome = document.createElement('div'); nome.className = 'nome';
+    const t = document.createElement('span'); t.textContent = f.nome; nome.append(t);
+    b.append(mini, nome); b.title = f.nome;
+    b.onclick = () => {
+      document.querySelectorAll('.item').forEach(x => x.classList.remove('sel'));
+      b.classList.add('sel'); escolhido = f.id; $('ok').disabled = false; ehTela = f.tela; rotulo();
+    };
+    b.ondblclick = enviar;
+    $(f.tela ? 'telas' : 'janelas').append(b);
+  }
+  $('espera').hidden = true;
+  $('sj').hidden = !$('janelas').children.length;
+  $('st').hidden = !$('telas').children.length;
+});
+</script></body></html>

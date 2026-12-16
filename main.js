@@ -1,0 +1,220 @@
+const { app, BrowserWindow, session, desktopCapturer, ipcMain } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { spawn } = require('child_process');
+const { autoUpdater } = require('electron-updater');
+
+const SITE = 'https://nx-site-psi.vercel.app';
+let janela;
+let cancelouEm = 0;
+let seletorAberto = false;
+
+// ---------- som só da janela escolhida (Windows 11) ----------
+// Os dois programinhas ficam na pasta "loopback", ao lado do app.asar (dentro de resources).
+const PASTA_SOM = app.isPackaged ? path.join(process.resourcesPath, 'loopback') : path.join(__dirname, 'loopback');
+let somPendente = null; // janela escolhida no seletor que ainda vai ter o som capturado
+let somProc = null;
+
+function pararSom() {
+  if (somProc) {
+    const p = somProc; somProc = null;
+    try { p.stdin.end('\n'); } catch {}   // o ApplicationLoopback.exe para quando lê uma tecla do stdin
+    setTimeout(() => { try { p.kill(); } catch {} }, 300);
+  }
+}
+
+// janelas abertas: "pid;hwnd;título" por linha
+function listarJanelas() {
+  return new Promise(resolve => {
+    let saida = '', fim = false;
+    const acabar = v => { if (!fim) { fim = true; resolve(v); } };
+    let p;
+    try { p = spawn(path.join(PASTA_SOM, 'ProcessList.exe'), [], { windowsHide: true }); }
+    catch (e) { registrar('lista de janelas: ' + e.message); return acabar([]); }
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', d => { saida += d; });
+    p.on('error', e => { registrar('lista de janelas: ' + e.message); acabar([]); });
+    p.on('close', () => acabar(saida.split(/\r?\n/).map(l => {
+      const [pid, hwnd, ...t] = l.split(';');
+      return pid && hwnd && /^\d+$/.test(pid.trim()) ? { pid: pid.trim(), hwnd: hwnd.trim(), titulo: t.join(';').trim() } : null;
+    }).filter(Boolean)));
+    setTimeout(() => { try { p.kill(); } catch {} acabar([]); }, 5000);
+  });
+}
+
+// "window:HWND:0" -> id do processo dono da janela (o som dele e dos filhos dele é o que vai para a live)
+async function acharPid(fonte) {
+  const hwnd = Number(String(fonte.id).split(':')[1]);
+  const lista = await listarJanelas();
+  const w = lista.find(x => Number(x.hwnd) === hwnd)
+    || lista.find(x => parseInt(x.hwnd, 16) === hwnd)
+    || lista.find(x => x.titulo && x.titulo === fonte.name);
+  registrar('som: janela "' + fonte.name + '" -> ' + (w ? 'pid ' + w.pid : 'não encontrada') + ' (de ' + lista.length + ' janelas)');
+  return w ? w.pid : null;
+}
+
+function iniciarSom(pid, web) {
+  pararSom();
+  const proc = spawn(path.join(PASTA_SOM, 'ApplicationLoopback.exe'), [pid], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  // IMPORTANTE: o stdin precisa ficar ABERTO. O .exe fica esperando uma tecla (getchar) para parar;
+  // com stdin 'ignore' ele recebe fim-de-arquivo na hora, para a captura e fecha.
+  proc.stdin.on('error', () => {});
+  somProc = proc;
+  proc.stdout.on('data', d => { if (web.isDestroyed()) return pararSom(); try { web.send('nx:som', d); } catch {} });
+  proc.stderr.on('data', d => registrar('som: ' + String(d).trim().slice(0, 200)));
+  proc.on('error', e => registrar('som: ' + e.message));
+  proc.on('exit', () => { if (somProc === proc) somProc = null; });
+}
+
+const doSite = e => { try { return !e.senderFrame || new URL(e.senderFrame.url).origin === SITE; } catch { return false; } };
+
+ipcMain.handle('nx:som-janela', async e => {
+  if (!doSite(e)) return { ok: false, motivo: 'origem' };
+  const pend = somPendente; somPendente = null;
+  if (!pend) return { ok: false, motivo: 'nenhuma' };
+  if (process.platform !== 'win32') return { ok: false, motivo: 'sistema' };
+  if (!fs.existsSync(path.join(PASTA_SOM, 'ApplicationLoopback.exe'))) { registrar('som: pasta loopback não encontrada em ' + PASTA_SOM); return { ok: false, motivo: 'sem-binario' }; }
+  const pid = await acharPid(pend.fonte);
+  if (!pid) return { ok: false, motivo: 'sem-processo' };
+  iniciarSom(pid, e.sender);
+  return { ok: true, taxa: 48000, canais: 2 };
+});
+ipcMain.on('nx:som-parar', e => { if (doSite(e)) pararSom(); });
+
+async function escolherTela(request, callback) {
+  const negar = () => { cancelouEm = Date.now(); try { callback({}); } catch {} };
+  // o site tenta de novo quando falha; não reabre a pergunta logo após cancelar
+  if (Date.now() - cancelouEm < 2000) return negar();
+  if (new URL(request.securityOrigin).origin !== SITE) return negar();
+
+  if (seletorAberto) return negar();
+  seletorAberto = true;
+  try {
+    // a janela abre na hora; as miniaturas chegam depois
+    const lista = desktopCapturer.getSources({
+      types: ['screen', 'window'], thumbnailSize: { width: 240, height: 135 }
+    });
+    lista.catch(() => {});
+    const escolha = await abrirSeletor(lista, request.audioRequested && process.platform === 'win32');
+    const fonte = escolha && (await lista).find(f => f.id === escolha.id);
+    if (!fonte) return negar();
+    const resposta = { video: fonte };
+    somPendente = null;
+    if (escolha.som) {
+      // janela: só o som dela (capturado à parte e entregue ao site); tela inteira: som do computador todo
+      if (fonte.id.startsWith('window:') && process.platform === 'win32') somPendente = { fonte };
+      else resposta.audio = 'loopback';
+    }
+    callback(resposta);
+  } finally {
+    seletorAberto = false;
+  }
+}
+
+function abrirSeletor(lista, temSom) {
+  return new Promise(resolve => {
+    const win = new BrowserWindow({
+      parent: janela, modal: true, width: 760, height: 580, frame: false, resizable: false,
+      show: false, backgroundColor: '#111114',
+      webPreferences: { preload: __dirname + '/preload.js' }
+    });
+    let resultado = null;
+    const responder = (e, r) => {
+      if (e.sender !== win.webContents) return;
+      resultado = r; win.close();
+    };
+    ipcMain.on('seletor:resposta', responder);
+    ipcMain.handle('seletor:dados', async () => ({
+      temSom,
+      fontes: (await lista).map(f => ({
+        id: f.id, nome: f.name, tela: f.id.startsWith('screen:'),
+        miniatura: f.thumbnail.toDataURL()
+      }))
+    }));
+    win.on('closed', () => {
+      ipcMain.removeListener('seletor:resposta', responder);
+      ipcMain.removeHandler('seletor:dados');
+      resolve(resultado);
+    });
+    win.once('ready-to-show', () => win.show());
+    win.loadFile(__dirname + '/seletor.html');
+  });
+}
+
+const aviso = texto => 'data:text/html;charset=utf-8,' + encodeURIComponent(
+  '<body style="background:#0a0a0c;color:#f4f4f5;font:15px Segoe UI;display:grid;place-items:center;height:95vh;text-align:center"><div>' + texto + '</div>');
+
+function registrar(texto) {
+  try {
+    require('fs').appendFileSync(app.getPath('userData') + '/nx-log.txt', new Date().toISOString() + ' ' + texto + '\n');
+  } catch {}
+}
+
+// ---------- atualização do programa (GitHub Releases) ----------
+let temAtualizacao = false, baixando = false;
+autoUpdater.autoDownload = false; // só baixa quando a pessoa clicar em "Atualizar agora"
+
+const avisarSite = (canal, dado) => { if (janela && !janela.isDestroyed()) janela.webContents.send(canal, dado); };
+autoUpdater.on('update-available', () => { temAtualizacao = true; avisarSite('nx:atualizacao'); });
+autoUpdater.on('download-progress', p => avisarSite('nx:atualizacao-progresso', Math.round(p.percent)));
+autoUpdater.on('update-downloaded', () => autoUpdater.quitAndInstall(true, true));
+autoUpdater.on('error', e => {
+  registrar('atualização: ' + e.message);
+  if (baixando) { baixando = false; avisarSite('nx:atualizacao-erro'); }
+});
+ipcMain.handle('nx:tem-atualizacao', () => temAtualizacao);
+ipcMain.on('nx:atualizar', e => {
+  if (!doSite(e) || !temAtualizacao || baixando) return;
+  baixando = true;
+  autoUpdater.downloadUpdate().catch(() => {});
+});
+function procurarAtualizacao() {
+  if (app.isPackaged && !baixando) autoUpdater.checkForUpdates().catch(() => {});
+}
+
+async function iniciar() {
+  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
+    escolherTela(req, cb).catch(e => { registrar('tela: ' + e.message); try { cb({}); } catch {} });
+  });
+  janela = new BrowserWindow({
+    width: 1280, height: 720, autoHideMenuBar: true,
+    backgroundColor: '#0a0a0c', icon: __dirname + '/icon.png',
+    webPreferences: { preload: path.join(__dirname, 'preload-site.js') }
+  });
+  janela.webContents.on('did-navigate', pararSom);
+  janela.on('closed', pararSom);
+  janela.webContents.on('console-message', (e, nivel, msg) => { if (nivel >= 3) registrar('site: ' + msg); });
+  janela.webContents.on('did-fail-load', (e, codigo, motivo, url, principal) => {
+    if (!principal || codigo === -3) return;
+    registrar('falha ao carregar: ' + motivo);
+    janela.loadURL(aviso('Não consegui abrir o NX+.<br>Confira a internet.<br><br><a style="color:#e50914" href="' + SITE + '">Tentar de novo</a>'));
+  });
+  await janela.loadURL(aviso('Abrindo o NX+…')).catch(() => {});
+  // apaga só o site guardado (o login continua salvo), sem travar a abertura
+  await Promise.race([
+    Promise.all([
+      session.defaultSession.clearCache(),
+      session.defaultSession.clearStorageData({ origin: SITE, storages: ['serviceworkers', 'cachestorage'] })
+    ]),
+    new Promise(r => setTimeout(r, 3000))
+  ]).catch(e => registrar('cache: ' + e.message));
+  janela.loadURL(SITE).catch(() => {});
+  procurarAtualizacao();
+  setInterval(procurarAtualizacao, 30 * 60 * 1000);
+}
+
+// uma janela só: abrir de novo traz a que já existe para a frente
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!janela) return;
+    if (janela.isMinimized()) janela.restore();
+    janela.show();
+    janela.focus();
+  });
+  app.whenReady().then(iniciar).catch(e => registrar('abrir: ' + e.message));
+}
+
+app.on('before-quit', pararSom);
+app.on('window-all-closed', () => app.quit());

@@ -1,0 +1,60 @@
+// Ponte entre o app e o site: só o que o site precisa para pegar o som de uma janela.
+const { contextBridge, ipcRenderer } = require('electron');
+let ouvinte = null;
+ipcRenderer.on('nx:som', (e, dados) => { if (ouvinte) ouvinte(dados); });
+contextBridge.exposeInMainWorld('nxDesktop', {
+  somDaJanela: () => ipcRenderer.invoke('nx:som-janela'),
+  aoReceberSom: fn => { ouvinte = fn; },
+  pararSom: () => ipcRenderer.send('nx:som-parar')
+});
+
+// ---------- botão de atualização (só aparece quando há versão nova) ----------
+const { webFrame } = require('electron');
+const CSS = `
+#nxu-btn{position:fixed;left:24px;bottom:24px;z-index:2147483000;width:52px;height:52px;border-radius:12px;display:grid;place-items:center;
+  cursor:pointer;padding:0;color:#3ddc21;border:2px solid #3ddc21;background:var(--modal-bg,#0a0a0c)}
+#nxu-btn:hover{filter:brightness(1.15)}
+#nxu-fundo{position:fixed;inset:0;z-index:2147483001;display:grid;place-items:center;background:rgba(0,0,0,.6);padding:20px}
+#nxu-card{width:100%;max-width:400px;border-radius:16px;padding:24px;background:var(--modal-bg,#111114);color:var(--text,#f4f4f5);
+  border:1px solid var(--line,#26262b);font-family:'Plus Jakarta Sans','Segoe UI',sans-serif}
+#nxu-card h2{margin:0 0 8px;font-size:18px}
+#nxu-card p{margin:0;font-size:14px;color:var(--mut,#9a9aa3)}
+#nxu-acoes{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
+#nxu-acoes button{cursor:pointer;border-radius:10px;padding:10px 16px;font:600 13px inherit;font-family:inherit;border:1px solid var(--line,#26262b);background:transparent;color:inherit}
+#nxu-acoes button.ok{background:#e50914;border-color:#e50914;color:#fff}
+#nxu-acoes button:disabled{opacity:.6;cursor:default}`;
+
+const el = (tag, props, ...filhos) => { const n = Object.assign(document.createElement(tag), props); n.append(...filhos); return n; };
+let texto = null, atualizar = null;
+
+function fecharCard() { document.getElementById('nxu-fundo')?.remove(); texto = atualizar = null; }
+
+function abrirCard() {
+  if (document.getElementById('nxu-fundo')) return;
+  texto = el('p', { textContent: 'Há uma nova versão do aplicativo.' });
+  atualizar = el('button', { className: 'ok', textContent: 'Atualizar agora', onclick: () => {
+    // atualizar fecha o app: não deixa derrubar a própria live sem querer
+    if (document.querySelector('.btn-red.live-on')) { texto.textContent = 'Encerre sua live antes de atualizar.'; return; }
+    atualizar.disabled = true; texto.textContent = 'Baixando a atualização…';
+    ipcRenderer.send('nx:atualizar');
+  } });
+  document.body.append(el('div', { id: 'nxu-fundo' }, el('div', { id: 'nxu-card' },
+    el('h2', { textContent: 'Atualização do aplicativo' }), texto,
+    el('div', { id: 'nxu-acoes' }, el('button', { textContent: 'Mais tarde', onclick: fecharCard }), atualizar))));
+}
+
+function mostrarBotao() {
+  if (document.getElementById('nxu-btn') || !document.body) return;
+  webFrame.insertCSS(CSS);
+  const btn = el('button', { id: 'nxu-btn', title: 'Atualização disponível', onclick: abrirCard });
+  btn.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  document.body.append(btn);
+}
+
+ipcRenderer.on('nx:atualizacao-progresso', (e, n) => { if (texto) texto.textContent = 'Baixando a atualização… ' + n + '%'; });
+ipcRenderer.on('nx:atualizacao-erro', () => {
+  if (!texto) return;
+  texto.textContent = 'Não consegui baixar. Confira a internet e tente de novo.'; atualizar.disabled = false;
+});
+ipcRenderer.on('nx:atualizacao', mostrarBotao);
+window.addEventListener('DOMContentLoaded', async () => { if (await ipcRenderer.invoke('nx:tem-atualizacao')) mostrarBotao(); });
