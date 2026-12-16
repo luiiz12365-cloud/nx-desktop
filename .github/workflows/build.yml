@@ -15,5 +15,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Criar o lançamento
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          gh release view "$V" || gh release create "$V" --target "$GITHUB_SHA" --title "$V" --notes "NX+ $V"
       - run: npm install
       - run: npx electron-builder --win --publish always
