@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
+const pttGlobal = require('./ptt-global');
 
 const SITE = 'https://nx-site-psi.vercel.app';
 let janela;
@@ -80,6 +81,7 @@ ipcMain.handle('nx:som-janela', async e => {
   iniciarSom(pid, e.sender);
   return { ok: true, taxa: 48000, canais: 2 };
 });
+const ptt = pttGlobal({ doSite, registrar });
 ipcMain.handle('nx:titulo-janela', e => doSite(e) ? tituloJanela : null);
 ipcMain.on('nx:som-parar', e => { if (doSite(e)) pararSom(); });
 
@@ -182,9 +184,12 @@ async function iniciar() {
   janela = new BrowserWindow({
     width: 1280, height: 720, autoHideMenuBar: true,
     backgroundColor: '#0a0a0c', icon: __dirname + '/icon.png',
-    webPreferences: { preload: path.join(__dirname, 'preload-site.js') }
+    // sem "economia" em segundo plano: a voz precisa responder na hora com o NX+ minimizado
+    webPreferences: { preload: path.join(__dirname, 'preload-site.js'), backgroundThrottling: false }
   });
   janela.webContents.on('did-navigate', pararSom);
+  janela.webContents.on('did-navigate', ptt.parar);
+  janela.webContents.on('render-process-gone', ptt.parar);
   janela.on('closed', pararSom);
   janela.webContents.on('console-message', (e, nivel, msg) => { if (nivel >= 3) registrar('site: ' + msg); });
   janela.webContents.on('did-fail-load', (e, codigo, motivo, url, principal) => {
