@@ -14,7 +14,7 @@
 //                                   nxDesktop.pttAprender(false) cancela.
 //   nxDesktop.aoPtt(fn)             fn(true) quando aperta a tecla e fn(false) quando solta.
 // Os nomes das teclas seguem o KeyboardEvent.code do navegador, então o que o site já usa no web serve igual.
-const { ipcMain, app } = require('electron');
+const { ipcMain, app, BrowserWindow } = require('electron');
 
 let uio = null, UiohookKey = {};
 try { ({ uIOhook: uio, UiohookKey } = require('uiohook-napi')); } catch { uio = null; }
@@ -35,10 +35,15 @@ for (const [nome, codigo] of Object.entries(UiohookKey)) {
   else if (/^[0-9]$/.test(nome)) dom = 'Digit' + nome;
   NOME_POR_CODIGO.set(codigo, dom);
 }
-// teclas que o navegador conhece mas a tabela do uiohook não traz (a \ / < > do ABNT2, Pause, menu de contexto...)
-for (const [codigo, dom] of [[86, 'IntlBackslash'], [125, 'IntlYen'], [3653, 'Pause'], [3677, 'ContextMenu'], [3597, 'NumpadEqual']]) {
-  if (!NOME_POR_CODIGO.has(codigo)) NOME_POR_CODIGO.set(codigo, dom);
-}
+// teclas que o navegador conhece mas a tabela do uiohook não traz. Os códigos são os do próprio uiohook no Windows
+// (ele identifica pela tecla virtual: a \ do ABNT2 / "<>" do ISO, que o navegador chama de IntlBackslash, chega como 0x0E46).
+const EXTRAS = [
+  [0x0E46, 'IntlBackslash'], [0x007D, 'IntlYen'], [0x0E45, 'Pause'], [0x0E5D, 'ContextMenu'], [0x0E0D, 'NumpadEqual'],
+  [0xE022, 'MediaPlayPause'], [0xE024, 'MediaStop'], [0xE010, 'MediaTrackPrevious'], [0xE019, 'MediaTrackNext'],
+  [0xE020, 'AudioVolumeMute'], [0xE030, 'AudioVolumeUp'], [0xE02E, 'AudioVolumeDown'],
+  [0xE06A, 'BrowserBack'], [0xE069, 'BrowserForward'], [0xE032, 'BrowserHome']
+];
+for (const [codigo, dom] of EXTRAS) if (!NOME_POR_CODIGO.has(codigo)) NOME_POR_CODIGO.set(codigo, dom);
 const nomeDaTecla = codigo => NOME_POR_CODIGO.get(codigo) || 'Tecla' + codigo; // tecla fora da tabela ainda funciona
 
 const CONHECIDAS = new Map(); // minúsculo -> nome certo
@@ -80,7 +85,7 @@ const ROTULOS = {
   Space: 'Espaço', Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab', CapsLock: 'Caps Lock',
   ArrowUp: 'Seta ↑', ArrowDown: 'Seta ↓', ArrowLeft: 'Seta ←', ArrowRight: 'Seta →',
   PageUp: 'Page Up', PageDown: 'Page Down', PrintScreen: 'Print Screen', ScrollLock: 'Scroll Lock', NumLock: 'Num Lock',
-  Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'",
+  IntlBackslash: '\\', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'",
   BracketLeft: '[', BracketRight: ']', Backslash: '\\',
   NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /',
   NumpadDecimal: 'Num ,', NumpadEnter: 'Num Enter', Mouse3: 'Botão do meio do mouse'
@@ -111,7 +116,20 @@ module.exports = function pttGlobal({ doSite, registrar }) {
 
   function atualizar() {
     const agora = teclas.length > 0 && teclas.every(t => abertas.has(t));
-    if (agora !== falando) { falando = agora; enviar('nx:ptt', agora); }
+    if (agora !== falando) { falando = agora; enviar('nx:ptt', agora); diagnostico(agora); }
+  }
+
+  // diagnóstico: registra só a tecla do PTT apertando/soltando e como estava a janela do NX+ (limitado, para não encher o log)
+  let anotados = 0;
+  function diagnostico(apertou) {
+    if (anotados >= 200) return;
+    anotados++;
+    let estado = '?';
+    try {
+      const w = alvo && !alvo.isDestroyed() && BrowserWindow && BrowserWindow.fromWebContents(alvo);
+      if (w) estado = 'foco=' + w.isFocused() + ' minimizada=' + w.isMinimized() + ' visivel=' + w.isVisible();
+    } catch {}
+    registrar('ptt: ' + (apertou ? 'apertou' : 'soltou') + ' (' + estado + ')');
   }
 
   function concluirAprendizado(acorde) {
@@ -207,6 +225,7 @@ module.exports = function pttGlobal({ doSite, registrar }) {
     if (!lista) return { ok: false, motivo: 'invalida' };
     if (aprendendo) cancelarAprendizado();
     definir(lista);
+    registrar('ptt: tecla definida ' + lista.join('+'));   // só o nome da tecla escolhida, nunca o que é digitado
     if (!ligado) return { ok: false, motivo: 'indisponivel' };
     return { ok: true, tecla: lista.join('+'), rotulo: rotulo(lista) };
   });
