@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 let ouvinte = null;
 ipcRenderer.on('nx:som', (e, dados) => { if (ouvinte) ouvinte(dados); });
 contextBridge.exposeInMainWorld('nxDesktop', {
+  tituloJanela: () => ipcRenderer.invoke('nx:titulo-janela'),
   somDaJanela: () => ipcRenderer.invoke('nx:som-janela'),
   aoReceberSom: fn => { ouvinte = fn; },
   pararSom: () => ipcRenderer.send('nx:som-parar')
