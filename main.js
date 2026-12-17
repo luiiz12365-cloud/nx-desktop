@@ -14,6 +14,7 @@ let seletorAberto = false;
 const PASTA_SOM = app.isPackaged ? path.join(process.resourcesPath, 'loopback') : path.join(__dirname, 'loopback');
 let somPendente = null; // janela escolhida no seletor que ainda vai ter o som capturado
 let somProc = null;
+let tituloJanela = null; // título da janela compartilhada (o site usa para achar o ícone do jogo)
 
 function pararSom() {
   if (somProc) {
@@ -79,6 +80,7 @@ ipcMain.handle('nx:som-janela', async e => {
   iniciarSom(pid, e.sender);
   return { ok: true, taxa: 48000, canais: 2 };
 });
+ipcMain.handle('nx:titulo-janela', e => doSite(e) ? tituloJanela : null);
 ipcMain.on('nx:som-parar', e => { if (doSite(e)) pararSom(); });
 
 async function escolherTela(request, callback) {
@@ -100,6 +102,7 @@ async function escolherTela(request, callback) {
     if (!fonte) return negar();
     const resposta = { video: fonte };
     somPendente = null;
+    tituloJanela = fonte.id.startsWith('window:') ? fonte.name : null;
     if (escolha.som) {
       // janela: só o som dela (capturado à parte e entregue ao site); tela inteira: som do computador todo
       if (fonte.id.startsWith('window:') && process.platform === 'win32') somPendente = { fonte };
