@@ -10,7 +10,6 @@ contextBridge.exposeInMainWorld('nxDesktop', {
 });
 
 // ---------- botão de atualização (só aparece quando há versão nova) ----------
-const { webFrame } = require('electron');
 const CSS = `
 #nxu-btn{position:fixed;left:24px;bottom:24px;z-index:2147483000;width:52px;height:52px;border-radius:12px;display:grid;place-items:center;
   cursor:pointer;padding:0;color:#3ddc21;border:2px solid #3ddc21;background:var(--modal-bg,#0a0a0c)}
@@ -46,10 +45,14 @@ function abrirCard() {
 
 function mostrarBotao() {
   if (document.getElementById('nxu-btn') || !document.body) return;
-  webFrame.insertCSS(CSS);
+  document.documentElement.append(el('style', { textContent: CSS }));
   const btn = el('button', { id: 'nxu-btn', title: 'Atualização disponível', onclick: abrirCard });
   btn.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-  document.body.append(btn);
+  // preso no canto da janela em qualquer tamanho: estilo no próprio botão, fora do fluxo da página
+  btn.style.cssText = ['position:fixed', 'left:24px', 'bottom:24px', 'top:auto', 'right:auto', 'margin:0', 'z-index:2147483000',
+    'width:52px', 'height:52px', 'display:grid', 'place-items:center', 'padding:0', 'border-radius:12px', 'cursor:pointer',
+    'color:#3ddc21', 'border:2px solid #3ddc21', 'background:var(--modal-bg,#0a0a0c)'].map(r => r + ' !important').join(';');
+  document.documentElement.append(btn);
 }
 
 ipcRenderer.on('nx:atualizacao-progresso', (e, n) => { if (texto) texto.textContent = 'Baixando a atualização… ' + n + '%'; });
