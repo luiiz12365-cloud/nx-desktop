@@ -5,6 +5,12 @@ const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 const pttGlobal = require('./ptt-global');
 
+// Janela coberta por outra (ex.: o Chrome em cima do NX+) não pode "dormir": a voz e o apertar-pra-falar precisam responder sempre.
+// Sem isso o Chromium trata a janela coberta como oculta e baixa a prioridade dela.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 const SITE = 'https://nx-site-psi.vercel.app';
 let janela;
 let cancelouEm = 0;
