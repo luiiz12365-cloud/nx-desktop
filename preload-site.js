@@ -1,12 +1,17 @@
 // Ponte entre o app e o site: só o que o site precisa para pegar o som de uma janela.
 const { contextBridge, ipcRenderer } = require('electron');
-let ouvinte = null;
+let ouvinte = null, ouvintePtt = null;
+ipcRenderer.on('nx:ptt', (e, apertada) => { if (ouvintePtt) ouvintePtt(apertada); });
 ipcRenderer.on('nx:som', (e, dados) => { if (ouvinte) ouvinte(dados); });
 contextBridge.exposeInMainWorld('nxDesktop', {
   tituloJanela: () => ipcRenderer.invoke('nx:titulo-janela'),
   somDaJanela: () => ipcRenderer.invoke('nx:som-janela'),
   aoReceberSom: fn => { ouvinte = fn; },
-  pararSom: () => ipcRenderer.send('nx:som-parar')
+  pararSom: () => ipcRenderer.send('nx:som-parar'),
+  // apertar pra falar fora do app
+  pttTecla: nome => ipcRenderer.invoke('nx:ptt-tecla', nome),
+  pttAprender: nome => ipcRenderer.send('nx:ptt-aprender', nome),
+  aoPtt: fn => { ouvintePtt = fn; }
 });
 
 // ---------- botão de atualização (só aparece quando há versão nova) ----------
