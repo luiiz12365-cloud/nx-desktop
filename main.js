@@ -5,6 +5,7 @@ const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 const pttGlobal = require('./ptt-global');
 const controleInput = require('./controle-input');
+const { criarPresenca } = require('./discord-presence');
 
 // Janela coberta por outra (ex.: o Chrome em cima do NX+) não pode "dormir": a voz e o apertar-pra-falar precisam responder sempre.
 // Sem isso o Chromium trata a janela coberta como oculta e baixa a prioridade dela.
@@ -95,6 +96,9 @@ const controle = controleInput({
   injetor: require('./controle-win'), gancho: require('./gancho'),
   obterFonte: () => fonteAtual, obterJanela: () => janela
 });
+// Discord Rich Presence: só mostra o que o site informa; se o Discord estiver fechado, não muda nada no NX+
+const discord = criarPresenca({ registrar });
+ipcMain.on('nx:discord', (e, dados) => { if (doSite(e)) discord.atualizar(dados); });
 // a live acabou: o controle não pode sobreviver a ela
 ipcMain.on('nx:controle-fim-live', e => { if (!doSite(e)) return; fonteAtual = null; controle.parar('live-encerrada'); });
 ipcMain.handle('nx:titulo-janela', e => doSite(e) ? tituloJanela : null);
@@ -206,11 +210,12 @@ async function iniciar() {
   });
   janela.webContents.on('did-navigate', pararSom);
   janela.webContents.on('did-navigate', ptt.parar);
-  janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); });
+  janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); discord.atualizar(null); });
   janela.webContents.on('render-process-gone', ptt.parar);
-  janela.webContents.on('render-process-gone', () => { fonteAtual = null; controle.parar('site-caiu'); });
+  janela.webContents.on('render-process-gone', () => { fonteAtual = null; controle.parar('site-caiu'); discord.atualizar(null); });
   janela.on('closed', pararSom);
   janela.on('closed', () => controle.parar('janela-fechada'));
+  discord.iniciar();
   janela.webContents.on('console-message', (e, nivel, msg) => { if (nivel >= 3) registrar('site: ' + msg); });
   janela.webContents.on('did-fail-load', (e, codigo, motivo, url, principal) => {
     if (!principal || codigo === -3) return;
@@ -246,4 +251,5 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('before-quit', pararSom);
 app.on('before-quit', () => controle.parar('app-fechando'));
+app.on('before-quit', () => { discord.parar().catch(() => {}); });
 app.on('window-all-closed', () => app.quit());
