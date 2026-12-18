@@ -18,7 +18,6 @@
 //   aoControleFim(fn)                  fn({ motivo }) quando a sessão acaba por qualquer motivo
 const TECLAS = require('./controle-teclas');
 const path = require('path');
-const crypto = require('crypto');
 
 const ATALHO = 'Ctrl+Alt+Shift+C';
 const BLOQUEADAS = new Set(['MetaLeft', 'MetaRight']); // tecla Windows: evita abrir Iniciar/Executar e sair da janela compartilhada
@@ -225,14 +224,13 @@ module.exports = function controleInput(deps) {
   }
 
   // Janela de confirmação do NX+ (processo principal, conteúdo local, sem acesso do site).
-  // A resposta só vale se vier DESTA janela, com o token aleatório desta pergunta; fechar a janela = recusar.
+  // A resposta só vale se vier DESTA janela (sender e frame conferidos); fechar a janela = recusar.
   // Se não der para abrir a janela, cai na confirmação nativa do Windows (nunca libera sem confirmar).
   function perguntar(pai, nome, info, opcoesNativas) {
     const nativa = () => (pai && !pai.isDestroyed() ? dialog.showMessageBox(pai, opcoesNativas) : dialog.showMessageBox(opcoesNativas)).then(r => r.response === 0);
     if (!BrowserWindow) return nativa();
     return new Promise(resolve => {
       let w, feito = false;
-      const token = crypto.randomBytes(16).toString('hex');
       const fim = ok => {
         if (feito) return; feito = true;
         ipcMain.removeListener('nx:confirmar-controle-resposta', aoResponder);
@@ -240,12 +238,12 @@ module.exports = function controleInput(deps) {
         resolve(ok);
       };
       const daJanela = e => w && !w.isDestroyed() && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame;
-      const aoResponder = (e, t, ok) => { if (daJanela(e) && t === token) fim(ok === true); };
+      const aoResponder = (e, ok) => { if (daJanela(e)) fim(ok === true); };
       try {
         w = new BrowserWindow({
           width: 440, height: 400, useContentSize: true, frame: false, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
           resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'NX+ — Controle interativo',
-          backgroundColor: '#111114', show: false,
+          backgroundColor: '#111114', show: false, thickFrame: false,
           webPreferences: { preload: path.join(__dirname, 'preload-confirmar.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
         });
         w.setMenu(null);
@@ -254,8 +252,15 @@ module.exports = function controleInput(deps) {
         w.webContents.on('will-navigate', ev => ev.preventDefault());
         ipcMain.on('nx:confirmar-controle-resposta', aoResponder);
         w.on('closed', () => fim(false));
-        w.once('ready-to-show', () => { try { w.setContentSize(440, 400); w.center(); w.show(); w.focus(); } catch {} });
-        w.loadFile(path.join(__dirname, 'confirmar-controle.html'), { query: { t: token, n: nome, a: info.alvo, k: info.atalho } }).catch(() => { if (!feito) { fim(false); } });
+        w.setMinimumSize(440, 400); w.setMaximumSize(440, 400);
+        w.webContents.once('did-finish-load', async () => {           // os textos entram direto pelo app (sem URL), depois a janela aparece
+          try {
+            await w.webContents.executeJavaScript('window.__nxDados(' + JSON.stringify({ nome, alvo: info.alvo, atalho: info.atalho }) + ')');
+            if (w.isDestroyed()) return;
+            w.setContentSize(440, 400); w.center(); w.show(); w.focus();
+          } catch (err) { registrar('controle: confirmação: ' + err.message); fim(false); }
+        });
+        w.loadFile(path.join(__dirname, 'confirmar-controle.html')).catch(() => { if (!feito) { fim(false); } });
       } catch (err) {
         registrar('controle: janela de confirmação: ' + err.message);
         feito = true; try { w && !w.isDestroyed() && w.destroy(); } catch {}
