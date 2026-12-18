@@ -21,7 +21,8 @@ function montar(live, appDesde) {
   const titulo = limpar(live.titulo, 60);
   if (titulo.length >= 2) partes.push(titulo);                     // o Discord exige 2+ caracteres
   if (Number.isInteger(live.espectadores)) partes.push(live.espectadores + (live.espectadores === 1 ? ' espectador' : ' espectadores'));
-  const a = { ...base, details: 'Transmitindo ao vivo no NX+', startTimestamp: new Date(live.desde || appDesde) };
+  // type 3 = "Assistindo" (ícone de TV, em vez de "Jogando"); statusDisplayType 2 = a lista de membros mostra o texto de `details`
+  const a = { ...base, type: 3, statusDisplayType: 2, details: 'Transmitindo ao vivo no NX+', startTimestamp: new Date(live.desde || appDesde) };
   if (partes.length) a.state = limpar(partes.join(' · '), 128);
   return a;
 }
