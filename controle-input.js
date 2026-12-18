@@ -25,16 +25,54 @@ const LIMITE_TOTAL = 1000; // qualquer evento por segundo
 
 const num = v => typeof v === 'number' && Number.isFinite(v);
 const c01 = v => Math.min(1, Math.max(0, v));
+// posição real do mouse na tela de quem controla [screenX, screenY, devicePixelRatio]
+const posTela = p => Array.isArray(p) && p.length === 3 && p.every(num)
+  ? [Math.max(-100000, Math.min(100000, p[0])), Math.max(-100000, Math.min(100000, p[1])), Math.min(10, Math.max(0.1, p[2]))] : null;
+
+// ---------- quem controla está no MESMO PC que transmite? ----------
+// Com um mouse só, o app move o cursor, o navegador acha que foi a pessoa e manda a posição de volta: o mouse "anda sozinho",
+// e o jogo é puxado pra frente do navegador. Dois indícios (2 dentro de 2,5 s) encerram o controle com o motivo 'mesmo-pc':
+//  (a) o cursor real mexeu por outro motivo (não foi o app) e está EXATAMENTE onde o controlador diz que o mouse dele está;
+//  (b) o app jogou o cursor longe e o controlador passou a relatar o mouse dele justamente ali (eco).
+// Em outro PC nenhum dos dois acontece (as posições não têm relação).
+const TOL_PX = 24, LONGE_PX = 32, MEXEU_PX = 6, INDICIOS = 2, JANELA_MS = 2500;
+function criarDetector(agora = Date.now) {
+  let ultimo = null, anterior = null, cursorAnt = null, indicios = [];
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  return {
+    injetou(fis, dip) { ultimo = { fis, dip }; },
+    // cursor: { fis, dip } posição real agora; p: [screenX, screenY, dpr] do controlador. true = mesmo PC
+    observar(cursor, p) {
+      const t = agora();
+      const v = { fis: { x: p[0] * p[2], y: p[1] * p[2] }, dip: { x: p[0], y: p[1] } };
+      const perto = h => Math.min(dist(v.fis, h.fis), dist(v.dip, h.dip)) <= TOL_PX;
+      let indicio = false;
+      if (cursor && cursorAnt && perto(cursor) && dist(cursor.fis, cursorAnt.fis) > MEXEU_PX
+          && (!ultimo || (dist(cursor.fis, ultimo.fis) > MEXEU_PX && dist(cursor.dip, ultimo.dip) > MEXEU_PX))) indicio = true;   // (a)
+      if (!indicio && ultimo && anterior && perto(ultimo)
+          && dist(anterior.fis, ultimo.fis) > LONGE_PX && dist(anterior.dip, ultimo.dip) > LONGE_PX) indicio = true;               // (b)
+      anterior = v; cursorAnt = cursor;
+      if (indicio) indicios.push(t);
+      indicios = indicios.filter(x => t - x <= JANELA_MS);
+      return indicios.length >= INDICIOS;
+    }
+  };
+}
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // valida e normaliza um evento vindo do site (nunca confia no formato)
 function validar(ev) {
   if (!ev || typeof ev !== 'object') return null;
   switch (ev.t) {
-    case 'm': return num(ev.x) && num(ev.y) ? { t: 'm', x: c01(ev.x), y: c01(ev.y) } : null;
+    case 'm': {
+      if (!num(ev.x) || !num(ev.y)) return null;
+      const o = { t: 'm', x: c01(ev.x), y: c01(ev.y) }, p = posTela(ev.p); if (p) o.p = p; return o;
+    }
     case 'd': case 'u':
-      return Number.isInteger(ev.b) && ev.b >= 0 && ev.b <= 4 && num(ev.x) && num(ev.y)
-        ? { t: ev.t, b: ev.b, x: c01(ev.x), y: c01(ev.y) } : null;
+      {
+        if (!(Number.isInteger(ev.b) && ev.b >= 0 && ev.b <= 4 && num(ev.x) && num(ev.y))) return null;
+        const o = { t: ev.t, b: ev.b, x: c01(ev.x), y: c01(ev.y) }, p = ev.t === 'd' ? posTela(ev.p) : null; if (p) o.p = p; return o;
+      }
     case 'w': {
       if (!num(ev.dx) || !num(ev.dy) || !num(ev.x) || !num(ev.y)) return null;
       const lim = v => Math.max(-2000, Math.min(2000, v));
@@ -85,7 +123,15 @@ module.exports = function controleInput(deps) {
   function aplicar(v) {
     const lim = limites();
     if (!lim) return parar('fonte-indisponivel');
-    const posicionar = () => injetor.mover(Math.round(lim.x + v.x * (lim.w - 1)), Math.round(lim.y + v.y * (lim.h - 1)));
+    const posicionar = () => {
+      const px = Math.round(lim.x + v.x * (lim.w - 1)), py = Math.round(lim.y + v.y * (lim.h - 1));
+      if (sessao.detector) {
+        let dip = { x: px, y: py };
+        try { if (screen.screenToDipPoint) dip = screen.screenToDipPoint({ x: px, y: py }); } catch {}
+        sessao.detector.injetou({ x: px, y: py }, dip);
+      }
+      injetor.mover(px, py);
+    };
     switch (v.t) {
       case 'm': posicionar(); break;
       case 'd':
@@ -105,6 +151,17 @@ module.exports = function controleInput(deps) {
         injetor.tecla(scan, ext, false); sessao.teclas.delete(v.c); break;
       }
     }
+  }
+
+  // posição real do cursor agora (pixels reais e DIP); null se o sistema não informa
+  function cursorReal() {
+    if (!screen.getCursorScreenPoint) return null;
+    try {
+      const dip = screen.getCursorScreenPoint();
+      let fis = dip;
+      try { if (screen.dipToScreenPoint) fis = screen.dipToScreenPoint(dip); } catch {}
+      return { fis, dip };
+    } catch { return null; }
   }
 
   function soltarTudo(s) {
@@ -192,7 +249,7 @@ module.exports = function controleInput(deps) {
       if (obterFonte() !== fonte) return { ok: false, motivo: 'fonte-mudou' };   // a live mudou enquanto o dono decidia
       if (e.sender.isDestroyed()) return { ok: false, motivo: 'origem' };
       if (!ligarAtalho()) return { ok: false, motivo: 'sem-atalho' };            // sem o atalho de emergência, não libera
-      sessao = { id, nome, sender: e.sender, fonte, pausado: false, teclas: new Set(), botoes: new Set() };
+      sessao = { id, nome, sender: e.sender, fonte, pausado: false, teclas: new Set(), botoes: new Set(), detector: criarDetector() };
       janelaCache = null;
       abrirAviso(nome, false);
       registrar('controle: autorizado');
@@ -207,6 +264,11 @@ module.exports = function controleInput(deps) {
     const agora = Date.now();
     if (agora - janela1s >= 1000) { janela1s = agora; contMove = 0; contTotal = 0; }
     if (++contTotal > LIMITE_TOTAL || (v.t === 'm' && ++contMove > LIMITE_MOVE)) return;
+    // controlador no mesmo PC: encerra antes de mexer no cursor ou puxar o jogo pra frente (o site avisa a pessoa)
+    if (v.p && (v.t === 'm' || v.t === 'd') && sessao.detector) {
+      const c = cursorReal();
+      if (c && sessao.detector.observar(c, v.p)) return parar('mesmo-pc');
+    }
     try { aplicar(v); } catch (err) { registrar('controle: ' + err.message); parar('erro'); }
   }
 
@@ -228,3 +290,4 @@ module.exports = function controleInput(deps) {
   return { parar, ativo: () => !!sessao };
 };
 module.exports.validar = validar;
+module.exports.criarDetector = criarDetector;
