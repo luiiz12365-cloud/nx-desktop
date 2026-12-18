@@ -22,7 +22,9 @@ contextBridge.exposeInMainWorld('nxDesktop', {
   controlePausar: pausar => ipcRenderer.send('nx:controle-pausar', !!pausar),
   controleRevogar: () => ipcRenderer.send('nx:controle-revogar'),
   controleFimDaLive: () => ipcRenderer.send('nx:controle-fim-live'),
-  aoControleFim: fn => { ouvinteControleFim = fn; }                                  // fn({ motivo })
+  aoControleFim: fn => { ouvinteControleFim = fn; },                                 // fn({ motivo })
+  // Discord Rich Presence: { aoVivo:true, titulo, espectadores, desde } enquanto transmite; qualquer outra coisa = só "Usando o NX+"
+  discordAtualizar: dados => ipcRenderer.send('nx:discord', dados)
 });
 
 // ---------- botão de atualização (só aparece quando há versão nova) ----------
