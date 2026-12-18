@@ -243,8 +243,8 @@ module.exports = function controleInput(deps) {
       const aoResponder = (e, t, ok) => { if (daJanela(e) && t === token) fim(ok === true); };
       try {
         w = new BrowserWindow({
-          width: 440, height: 250, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
-          resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'NX+ — Controle interativo', autoHideMenuBar: true,
+          width: 460, height: 360, frame: false, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
+          resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'NX+ — Controle interativo',
           backgroundColor: '#111114', show: false,
           webPreferences: { preload: path.join(__dirname, 'preload-confirmar.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
         });
