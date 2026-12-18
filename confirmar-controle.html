@@ -3,28 +3,55 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#111114;color:#f4f4f5;font:14px 'Plus Jakarta Sans','Segoe UI',sans-serif;height:100vh;display:flex;flex-direction:column;border:1px solid #2a2a30;user-select:none;padding:22px}
-.ic{width:42px;height:42px;border-radius:12px;background:rgba(229,9,20,.14);border:1px solid rgba(229,9,20,.45);display:grid;place-items:center;font-size:20px;margin-bottom:14px}
-h1{font-size:17px;letter-spacing:-.01em;line-height:1.35;overflow-wrap:anywhere}
-p{color:#9a9aa3;font-size:13px;line-height:1.5;margin-top:10px;overflow-wrap:anywhere}
-.sp{flex:1}
-.bt{display:flex;gap:10px;justify-content:flex-end}
-button{font:600 13px inherit;font-family:inherit;border-radius:10px;padding:10px 18px;border:1px solid #2a2a30;background:transparent;color:inherit;cursor:pointer}
-button:hover:not(:disabled){filter:brightness(1.2)}button:disabled{opacity:.45;cursor:default}
+html,body{height:100%}
+body{background:#111114;color:#f4f4f5;font:14px 'Plus Jakarta Sans','Segoe UI',sans-serif;display:flex;flex-direction:column;border:1px solid #2a2a30;user-select:none;overflow:hidden}
+.top{height:38px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;border-bottom:1px solid #1d1d21;-webkit-app-region:drag}
+.top b{font-size:12px;font-weight:600;color:#8c8c95}
+.x{-webkit-app-region:no-drag;width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:#8c8c95;font-size:14px;cursor:pointer}
+.x svg{width:14px;height:14px}.x:hover{background:#ffffff14;color:#fff}
+main{flex:1;min-height:0;overflow:auto;padding:24px 26px 8px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.ic{width:60px;height:60px;border-radius:18px;background:rgba(229,9,20,.14);border:1px solid rgba(229,9,20,.5);display:grid;place-items:center;color:#ff4b55;margin-bottom:16px}
+svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic svg{width:30px;height:30px}
+h1{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.35;overflow-wrap:anywhere}
+h1 .n{color:#ff4b55}
+.sub{color:#8c8c95;font-size:13px;margin-top:6px}
+.sub b{color:#d4d4d8;font-weight:600}
+.box{width:100%;margin-top:18px;background:#151518;border:1px solid #26262b;border-radius:14px;padding:4px 14px;text-align:left}
+.box div{display:flex;gap:10px;align-items:flex-start;padding:10px 0;font-size:12.5px;line-height:1.45;color:#b4b4bc;border-top:1px solid #1f1f23}
+.box div:first-child{border-top:0}
+.box i{flex:none;width:18px;height:18px;color:#ff4b55;margin-top:1px}
+.box b{color:#f4f4f5;font-weight:600}
+.bt{flex:none;display:flex;gap:10px;padding:14px 26px 22px}
+button.b{flex:1;font:600 13.5px inherit;font-family:inherit;border-radius:11px;padding:12px 16px;border:1px solid #2a2a30;background:transparent;color:inherit;cursor:pointer;transition:filter .12s}
+button.b:hover:not(:disabled){filter:brightness(1.2)}button.b:disabled{opacity:.45;cursor:default}
+button.b:focus-visible{outline:2px solid #f4f4f5;outline-offset:2px}
 #ok{background:#e50914;border-color:#e50914;color:#fff}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:#4a4b52;background-clip:padding-box;border:2px solid transparent;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background-color:#63646c}
+::-webkit-scrollbar-button{display:none}
 </style></head><body>
-<div class="ic">🖱️</div>
-<h1 id="t"></h1><p id="d"></p>
-<div class="sp"></div>
-<div class="bt"><button id="no" autofocus>Recusar</button><button id="ok" disabled>Permitir controle</button></div>
+<div class="top"><b>NX+ — Controle interativo</b><button class="x" id="fechar" aria-label="Fechar" title="Recusar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<main>
+  <div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 2.5v7"/></svg></div>
+  <h1><span class="n" id="n"></span> quer controlar seu PC</h1>
+  <div class="sub">Mouse e teclado em <b id="a"></b></div>
+  <div class="box">
+    <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></i><span>Só funciona <b>enquanto você transmite</b> e só nessa janela ou tela.</span></div>
+    <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></svg></i><span>Você pode <b>pausar ou revogar</b> quando quiser, no NX+.</span></div>
+    <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/></svg></i><span>Atalho de emergência: <b id="k"></b></span></div>
+  </div>
+</main>
+<div class="bt"><button class="b" id="no">Recusar</button><button class="b" id="ok" disabled>Permitir controle</button></div>
 <script>
 const $ = id => document.getElementById(id);
-confirmarControle.dados().then(d => {
-  $('t').textContent = d.nome + ' quer controlar o mouse e o teclado do seu computador.';
-  $('d').textContent = d.detalhe;
+window.__nxDados = d => {
+  $('n').textContent = String(d.nome || 'Alguém'); $('a').textContent = String(d.alvo || 'a tela'); $('k').textContent = String(d.atalho || 'Ctrl+Alt+Shift+C');
   setTimeout(() => { $('ok').disabled = false; }, 800);      // evita aceitar sem querer com um clique que já estava vindo
-  $('ok').onclick = e => { if (e.isTrusted) confirmarControle.responder(true); };
-  $('no').onclick = () => confirmarControle.responder(false);
-});
+};
+$('ok').onclick = e => { if (e.isTrusted) confirmarControle.responder(true); };
+$('no').onclick = $('fechar').onclick = () => confirmarControle.responder(false);
 addEventListener('keydown', e => { if (e.key === 'Escape') confirmarControle.responder(false); });
 </script></body></html>
