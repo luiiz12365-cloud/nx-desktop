@@ -1,0 +1,78 @@
+// Injeção de mouse/teclado no Windows (SendInput) via koffi. Carrega só quando o controle é usado.
+// Se o koffi não estiver instalado ou o sistema não for Windows, disponivel() devolve false e o controle fica desligado.
+let API = null; // null = ainda não tentou, false = indisponível
+
+function carregar() {
+  if (API !== null) return API;
+  API = false;
+  if (process.platform !== 'win32') return API;
+  try {
+    const koffi = require('koffi');
+    const user32 = koffi.load('user32.dll');
+    const MOUSEINPUT = koffi.struct('MOUSEINPUT', { dx: 'long', dy: 'long', mouseData: 'uint32', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr_t' });
+    const KEYBDINPUT = koffi.struct('KEYBDINPUT', { wVk: 'uint16', wScan: 'uint16', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr_t' });
+    const INPUT_U = koffi.union('INPUT_U', { mi: MOUSEINPUT, ki: KEYBDINPUT });
+    const INPUT = koffi.struct('INPUT', { type: 'uint32', u: INPUT_U });
+    koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
+    API = {
+      tam: koffi.sizeof(INPUT),
+      SendInput: user32.func('uint32 SendInput(uint32 cInputs, INPUT *pInputs, int cbSize)'),
+      GetSystemMetrics: user32.func('int GetSystemMetrics(int nIndex)'),
+      GetWindowRect: user32.func('bool GetWindowRect(intptr_t hWnd, _Out_ RECT *lpRect)'),
+      IsIconic: user32.func('bool IsIconic(intptr_t hWnd)'),
+      IsWindow: user32.func('bool IsWindow(intptr_t hWnd)'),
+      GetForegroundWindow: user32.func('intptr_t GetForegroundWindow()'),
+      SetForegroundWindow: user32.func('bool SetForegroundWindow(intptr_t hWnd)'),
+      ShowWindow: user32.func('bool ShowWindow(intptr_t hWnd, int nCmdShow)')
+    };
+  } catch { API = false; }
+  return API;
+}
+
+const MOVE = 0x1, ABS = 0x8000, VIRTUALDESK = 0x4000, WHEEL = 0x800, HWHEEL = 0x1000;
+const BOTOES = { // botão do DOM -> [baixo, cima, mouseData]
+  0: [0x2, 0x4, 0], 2: [0x8, 0x10, 0], 1: [0x20, 0x40, 0], 3: [0x80, 0x100, 1], 4: [0x80, 0x100, 2]
+};
+
+function enviar(input) { const a = carregar(); if (a) a.SendInput([input], a.tam); }
+function mouse(flags, dx, dy, dados) {
+  enviar({ type: 0, u: { mi: { dx, dy, mouseData: dados >>> 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } });
+}
+
+let metricas = null, metricasEm = 0;
+function virtual() {
+  const a = carregar();
+  if (!metricas || Date.now() - metricasEm > 1000) {
+    metricas = { x: a.GetSystemMetrics(76), y: a.GetSystemMetrics(77), w: a.GetSystemMetrics(78), h: a.GetSystemMetrics(79) };
+    metricasEm = Date.now();
+  }
+  return metricas;
+}
+
+module.exports = {
+  disponivel: () => !!carregar(),
+  // pixels reais da tela (todas as telas juntas)
+  mover(px, py) {
+    const v = virtual();
+    mouse(MOVE | ABS | VIRTUALDESK,
+      Math.round((px - v.x) * 65535 / Math.max(1, v.w - 1)), Math.round((py - v.y) * 65535 / Math.max(1, v.h - 1)), 0);
+  },
+  botao(b, baixo) { const d = BOTOES[b]; if (d) mouse(baixo ? d[0] : d[1], 0, 0, d[2]); },
+  roda(dx, dy) { // dx/dy no padrão do navegador (dy > 0 = rolar para baixo); no Windows positivo = para cima
+    if (dy) mouse(WHEEL, 0, 0, Math.round(-dy * 1.2));
+    if (dx) mouse(HWHEEL, 0, 0, Math.round(dx * 1.2));
+  },
+  tecla(scan, estendida, baixo) {
+    enviar({ type: 1, u: { ki: { wVk: 0, wScan: scan, dwFlags: 0x8 | (baixo ? 0 : 0x2) | (estendida ? 0x1 : 0), time: 0, dwExtraInfo: 0 } } });
+  },
+  limitesJanela(hwnd) {
+    const a = carregar();
+    if (!a || !a.IsWindow(hwnd) || a.IsIconic(hwnd)) return null;
+    const r = {};
+    if (!a.GetWindowRect(hwnd, r)) return null;
+    const w = r.right - r.left, h = r.bottom - r.top;
+    return w > 0 && h > 0 ? { x: r.left, y: r.top, w, h } : null;
+  },
+  emFoco(hwnd) { const a = carregar(); return !!a && a.GetForegroundWindow() === hwnd; },
+  focar(hwnd) { const a = carregar(); if (!a) return; if (a.IsIconic(hwnd)) a.ShowWindow(hwnd, 9); a.SetForegroundWindow(hwnd); }
+};
