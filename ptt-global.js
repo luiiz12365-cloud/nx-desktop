@@ -16,8 +16,8 @@
 // Os nomes das teclas seguem o KeyboardEvent.code do navegador, então o que o site já usa no web serve igual.
 const { ipcMain, app, BrowserWindow } = require('electron');
 
-let uio = null, UiohookKey = {};
-try { ({ uIOhook: uio, UiohookKey } = require('uiohook-napi')); } catch { uio = null; }
+const gancho = require('./gancho');   // gancho compartilhado com o controle remoto (liga/desliga por contagem de usuários)
+const { uio, UiohookKey } = gancho;
 
 // ---------- nomes das teclas (código do uiohook -> KeyboardEvent.code) ----------
 const RENOMEAR = {
@@ -180,7 +180,7 @@ module.exports = function pttGlobal({ doSite, registrar }) {
         uio.on('mouseup', e => aoCima('Mouse' + e.button));
         ouvintesFeitos = true;
       }
-      uio.start();
+      if (!gancho.usar('ptt')) throw new Error('gancho indisponível');
       ligado = true;
       registrar('ptt: atalho global ligado');
     } catch (e) {
@@ -194,7 +194,7 @@ module.exports = function pttGlobal({ doSite, registrar }) {
     if (!ligado) return;
     ligado = false;
     abertas.clear();
-    try { uio.stop(); } catch (e) { registrar('ptt: ' + e.message); }
+    try { gancho.soltar('ptt'); } catch (e) { registrar('ptt: ' + e.message); }
     registrar('ptt: atalho global desligado');
   }
 
