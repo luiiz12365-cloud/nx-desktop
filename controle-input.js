@@ -17,6 +17,8 @@
 //   controleFimDaLive()                a live acabou
 //   aoControleFim(fn)                  fn({ motivo }) quando a sessão acaba por qualquer motivo
 const TECLAS = require('./controle-teclas');
+const path = require('path');
+const crypto = require('crypto');
 
 const ATALHO = 'Ctrl+Alt+Shift+C';
 const BLOQUEADAS = new Set(['MetaLeft', 'MetaRight']); // tecla Windows: evita abrir Iniciar/Executar e sair da janela compartilhada
@@ -222,6 +224,47 @@ module.exports = function controleInput(deps) {
     registrar('controle: encerrado (' + motivo + ')');
   }
 
+  // Janela de confirmação do NX+ (processo principal, conteúdo local, sem acesso do site).
+  // A resposta só vale se vier DESTA janela, com o token aleatório desta pergunta; fechar a janela = recusar.
+  // Se não der para abrir a janela, cai na confirmação nativa do Windows (nunca libera sem confirmar).
+  function perguntar(pai, nome, detalhe, opcoesNativas) {
+    const nativa = () => (pai && !pai.isDestroyed() ? dialog.showMessageBox(pai, opcoesNativas) : dialog.showMessageBox(opcoesNativas)).then(r => r.response === 0);
+    if (!BrowserWindow) return nativa();
+    return new Promise(resolve => {
+      let w, feito = false;
+      const token = crypto.randomBytes(16).toString('hex');
+      const fim = ok => {
+        if (feito) return; feito = true;
+        ipcMain.removeHandler('nx:confirmar-controle-dados'); ipcMain.removeListener('nx:confirmar-controle-resposta', aoResponder);
+        try { w && !w.isDestroyed() && w.destroy(); } catch {}
+        resolve(ok);
+      };
+      const daJanela = e => w && !w.isDestroyed() && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame;
+      const aoResponder = (e, t, ok) => { if (daJanela(e) && t === token) fim(ok === true); };
+      try {
+        w = new BrowserWindow({
+          width: 440, height: 250, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
+          resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'NX+ — Controle interativo', autoHideMenuBar: true,
+          backgroundColor: '#111114', show: false,
+          webPreferences: { preload: path.join(__dirname, 'preload-confirmar.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
+        });
+        w.setMenu(null);
+        w.setAlwaysOnTop(true, 'screen-saver');
+        w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        w.webContents.on('will-navigate', ev => ev.preventDefault());
+        ipcMain.handle('nx:confirmar-controle-dados', (e, t) => (daJanela(e) && t === token ? { nome, detalhe } : null));
+        ipcMain.on('nx:confirmar-controle-resposta', aoResponder);
+        w.on('closed', () => fim(false));
+        w.once('ready-to-show', () => { try { w.show(); w.focus(); } catch {} });
+        w.loadFile(path.join(__dirname, 'confirmar-controle.html'), { query: { t: token } }).catch(() => { if (!feito) { fim(false); } });
+      } catch (err) {
+        registrar('controle: janela de confirmação: ' + err.message);
+        feito = true; try { w && !w.isDestroyed() && w.destroy(); } catch {}
+        nativa().then(resolve, () => resolve(false));
+      }
+    });
+  }
+
   async function autorizar(e, dados) {
     if (!doSite(e)) return { ok: false, motivo: 'origem' };
     const id = dados && typeof dados.id === 'string' ? dados.id.slice(0, 64) : '';
@@ -244,8 +287,8 @@ module.exports = function controleInput(deps) {
       const pai = obterJanela && obterJanela();
       // NX+ minimizado (ex.: jogando): a confirmação é filha da janela e ficaria escondida; traz tudo para a frente
       if (pai && !pai.isDestroyed()) { try { if (pai.isMinimized()) pai.restore(); pai.show(); pai.focus(); } catch {} }
-      const r = await (pai && !pai.isDestroyed() ? dialog.showMessageBox(pai, opcoes) : dialog.showMessageBox(opcoes));
-      if (r.response !== 0) return { ok: false, motivo: 'recusado' };
+      const permitiu = await perguntar(pai, nome, opcoes.detail, opcoes);
+      if (!permitiu) return { ok: false, motivo: 'recusado' };
       if (obterFonte() !== fonte) return { ok: false, motivo: 'fonte-mudou' };   // a live mudou enquanto o dono decidia
       if (e.sender.isDestroyed()) return { ok: false, motivo: 'origem' };
       if (!ligarAtalho()) return { ok: false, motivo: 'sem-atalho' };            // sem o atalho de emergência, não libera
