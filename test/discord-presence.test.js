@@ -30,7 +30,8 @@ test('montar: live mostra título, espectadores e tempo no ar', () => {
   assert.equal(a.startTimestamp.getTime(), 5000);
   assert.equal(a.type, 3);               // Assistindo (TV)
   assert.equal(a.statusDisplayType, 2);  // lista de membros mostra o details
-  assert.equal(montar(null, 1).type, undefined);   // fora da live continua igual
+  assert.equal(montar(null, 1).type, 3);          // fora da live também é "Assistindo"
+  assert.equal(montar(null, 1).statusDisplayType, 2);
   assert.equal(montar({ titulo: '', espectadores: 1, desde: null }, 1000).state, '1 espectador');
   assert.equal(montar({ titulo: 'A', espectadores: null, desde: null }, 1000).state, undefined);   // 1 letra: o Discord recusaria
   assert.ok(montar({ titulo: 'x'.repeat(500), espectadores: 2, desde: null }, 1).state.length <= 128);
