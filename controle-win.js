@@ -34,7 +34,7 @@ const BOTOES = { // botão do DOM -> [baixo, cima, mouseData]
   0: [0x2, 0x4, 0], 2: [0x8, 0x10, 0], 1: [0x20, 0x40, 0], 3: [0x80, 0x100, 1], 4: [0x80, 0x100, 2]
 };
 
-function enviar(input) { const a = carregar(); if (a) a.SendInput([input], a.tam); }
+function enviar(input) { const a = carregar(); if (a) a.SendInput(1, [input], a.tam); }
 function mouse(flags, dx, dy, dados) {
   enviar({ type: 0, u: { mi: { dx, dy, mouseData: dados >>> 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } });
 }
