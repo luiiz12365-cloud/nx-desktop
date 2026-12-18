@@ -1,9 +1,10 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 const pttGlobal = require('./ptt-global');
+const controleInput = require('./controle-input');
 
 // Janela coberta por outra (ex.: o Chrome em cima do NX+) não pode "dormir": a voz e o apertar-pra-falar precisam responder sempre.
 // Sem isso o Chromium trata a janela coberta como oculta e baixa a prioridade dela.
@@ -22,6 +23,7 @@ const PASTA_SOM = app.isPackaged ? path.join(process.resourcesPath, 'loopback') 
 let somPendente = null; // janela escolhida no seletor que ainda vai ter o som capturado
 let somProc = null;
 let tituloJanela = null; // título da janela compartilhada (o site usa para achar o ícone do jogo)
+let fonteAtual = null;   // o que está sendo compartilhado agora { id, name, display_id } (base do controle interativo)
 
 function pararSom() {
   if (somProc) {
@@ -88,6 +90,13 @@ ipcMain.handle('nx:som-janela', async e => {
   return { ok: true, taxa: 48000, canais: 2 };
 });
 const ptt = pttGlobal({ doSite, registrar });
+const controle = controleInput({
+  ipcMain, dialog, screen, BrowserWindow, doSite, registrar,
+  injetor: require('./controle-win'), gancho: require('./gancho'),
+  obterFonte: () => fonteAtual, obterJanela: () => janela
+});
+// a live acabou: o controle não pode sobreviver a ela
+ipcMain.on('nx:controle-fim-live', e => { if (!doSite(e)) return; fonteAtual = null; controle.parar('live-encerrada'); });
 ipcMain.handle('nx:titulo-janela', e => doSite(e) ? tituloJanela : null);
 ipcMain.on('nx:som-parar', e => { if (doSite(e)) pararSom(); });
 
@@ -110,6 +119,8 @@ async function escolherTela(request, callback) {
     if (!fonte) return negar();
     const resposta = { video: fonte };
     somPendente = null;
+    controle.parar('nova-transmissao');   // trocou o que transmite: o controle anterior não vale mais
+    fonteAtual = { id: fonte.id, name: fonte.name, display_id: fonte.display_id };
     tituloJanela = fonte.id.startsWith('window:') ? fonte.name : null;
     if (escolha.som) {
       // janela: só o som dela (capturado à parte e entregue ao site); tela inteira: som do computador todo
@@ -195,8 +206,11 @@ async function iniciar() {
   });
   janela.webContents.on('did-navigate', pararSom);
   janela.webContents.on('did-navigate', ptt.parar);
+  janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); });
   janela.webContents.on('render-process-gone', ptt.parar);
+  janela.webContents.on('render-process-gone', () => { fonteAtual = null; controle.parar('site-caiu'); });
   janela.on('closed', pararSom);
+  janela.on('closed', () => controle.parar('janela-fechada'));
   janela.webContents.on('console-message', (e, nivel, msg) => { if (nivel >= 3) registrar('site: ' + msg); });
   janela.webContents.on('did-fail-load', (e, codigo, motivo, url, principal) => {
     if (!principal || codigo === -3) return;
@@ -231,4 +245,5 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.on('before-quit', pararSom);
+app.on('before-quit', () => controle.parar('app-fechando'));
 app.on('window-all-closed', () => app.quit());
