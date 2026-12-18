@@ -185,6 +185,8 @@ module.exports = function controleInput(deps) {
           'Você retoma o controle quando quiser: botão Revogar no NX+ ou o atalho ' + ATALHO + '.'
       };
       const pai = obterJanela && obterJanela();
+      // NX+ minimizado (ex.: jogando): a confirmação é filha da janela e ficaria escondida; traz tudo para a frente
+      if (pai && !pai.isDestroyed()) { try { if (pai.isMinimized()) pai.restore(); pai.show(); pai.focus(); } catch {} }
       const r = await (pai && !pai.isDestroyed() ? dialog.showMessageBox(pai, opcoes) : dialog.showMessageBox(opcoes));
       if (r.response !== 0) return { ok: false, motivo: 'recusado' };
       if (obterFonte() !== fonte) return { ok: false, motivo: 'fonte-mudou' };   // a live mudou enquanto o dono decidia
