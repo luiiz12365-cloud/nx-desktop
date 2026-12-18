@@ -1,7 +1,7 @@
 {
   "name": "nx-app",
   "productName": "NX+",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "NX+ para PC",
   "author": "NX+",
   "main": "main.js",
