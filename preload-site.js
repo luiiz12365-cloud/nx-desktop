@@ -1,9 +1,10 @@
 // Ponte entre o app e o site: só o que o site precisa para pegar o som de uma janela.
 const { contextBridge, ipcRenderer } = require('electron');
-let ouvinte = null, ouvintePtt = null, ouvinteAprendida = null;
+let ouvinte = null, ouvintePtt = null, ouvinteAprendida = null, ouvinteControleFim = null;
 ipcRenderer.on('nx:ptt', (e, apertada) => { if (ouvintePtt) ouvintePtt(apertada); });
 ipcRenderer.on('nx:ptt-aprendida', (e, r) => { if (ouvinteAprendida) ouvinteAprendida(r); });
 ipcRenderer.on('nx:som', (e, dados) => { if (ouvinte) ouvinte(dados); });
+ipcRenderer.on('nx:controle-fim', (e, r) => { if (ouvinteControleFim) ouvinteControleFim(r); });
 contextBridge.exposeInMainWorld('nxDesktop', {
   tituloJanela: () => ipcRenderer.invoke('nx:titulo-janela'),
   somDaJanela: () => ipcRenderer.invoke('nx:som-janela'),
@@ -13,7 +14,15 @@ contextBridge.exposeInMainWorld('nxDesktop', {
   pttTecla: nome => ipcRenderer.invoke('nx:ptt-tecla', nome),
   pttAprender: nome => ipcRenderer.send('nx:ptt-aprender', nome),   // pttAprender(false) cancela
   aoPtt: fn => { ouvintePtt = fn; },                                // fn(true) ao apertar, fn(false) ao soltar
-  aoPttAprendida: fn => { ouvinteAprendida = fn; }                  // fn({ ok, tecla, rotulo }) depois de pttAprender()
+  aoPttAprendida: fn => { ouvinteAprendida = fn; },                 // fn({ ok, tecla, rotulo }) depois de pttAprender()
+  // controle interativo (mouse/teclado de quem transmite, só com confirmação do dono; ver controle-input.js)
+  controleDisponivel: () => ipcRenderer.invoke('nx:controle-disponivel'),            // { ok, motivo? }
+  controleAutorizar: (id, nome) => ipcRenderer.invoke('nx:controle-autorizar', { id, nome }), // abre a confirmação nativa
+  controleEvento: (id, ev) => ipcRenderer.send('nx:controle-evento', id, ev),
+  controlePausar: pausar => ipcRenderer.send('nx:controle-pausar', !!pausar),
+  controleRevogar: () => ipcRenderer.send('nx:controle-revogar'),
+  controleFimDaLive: () => ipcRenderer.send('nx:controle-fim-live'),
+  aoControleFim: fn => { ouvinteControleFim = fn; }                                  // fn({ motivo })
 });
 
 // ---------- botão de atualização (só aparece quando há versão nova) ----------
