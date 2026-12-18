@@ -227,7 +227,7 @@ module.exports = function controleInput(deps) {
   // Janela de confirmação do NX+ (processo principal, conteúdo local, sem acesso do site).
   // A resposta só vale se vier DESTA janela, com o token aleatório desta pergunta; fechar a janela = recusar.
   // Se não der para abrir a janela, cai na confirmação nativa do Windows (nunca libera sem confirmar).
-  function perguntar(pai, nome, detalhe, opcoesNativas) {
+  function perguntar(pai, nome, info, opcoesNativas) {
     const nativa = () => (pai && !pai.isDestroyed() ? dialog.showMessageBox(pai, opcoesNativas) : dialog.showMessageBox(opcoesNativas)).then(r => r.response === 0);
     if (!BrowserWindow) return nativa();
     return new Promise(resolve => {
@@ -235,7 +235,7 @@ module.exports = function controleInput(deps) {
       const token = crypto.randomBytes(16).toString('hex');
       const fim = ok => {
         if (feito) return; feito = true;
-        ipcMain.removeHandler('nx:confirmar-controle-dados'); ipcMain.removeListener('nx:confirmar-controle-resposta', aoResponder);
+        ipcMain.removeListener('nx:confirmar-controle-resposta', aoResponder);
         try { w && !w.isDestroyed() && w.destroy(); } catch {}
         resolve(ok);
       };
@@ -243,7 +243,7 @@ module.exports = function controleInput(deps) {
       const aoResponder = (e, t, ok) => { if (daJanela(e) && t === token) fim(ok === true); };
       try {
         w = new BrowserWindow({
-          width: 460, height: 360, frame: false, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
+          width: 440, height: 400, useContentSize: true, frame: false, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
           resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'NX+ — Controle interativo',
           backgroundColor: '#111114', show: false,
           webPreferences: { preload: path.join(__dirname, 'preload-confirmar.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
@@ -252,11 +252,10 @@ module.exports = function controleInput(deps) {
         w.setAlwaysOnTop(true, 'screen-saver');
         w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         w.webContents.on('will-navigate', ev => ev.preventDefault());
-        ipcMain.handle('nx:confirmar-controle-dados', (e, t) => (daJanela(e) && t === token ? { nome, detalhe } : null));
         ipcMain.on('nx:confirmar-controle-resposta', aoResponder);
         w.on('closed', () => fim(false));
-        w.once('ready-to-show', () => { try { w.show(); w.focus(); } catch {} });
-        w.loadFile(path.join(__dirname, 'confirmar-controle.html'), { query: { t: token } }).catch(() => { if (!feito) { fim(false); } });
+        w.once('ready-to-show', () => { try { w.setContentSize(440, 400); w.center(); w.show(); w.focus(); } catch {} });
+        w.loadFile(path.join(__dirname, 'confirmar-controle.html'), { query: { t: token, n: nome, a: info.alvo, k: info.atalho } }).catch(() => { if (!feito) { fim(false); } });
       } catch (err) {
         registrar('controle: janela de confirmação: ' + err.message);
         feito = true; try { w && !w.isDestroyed() && w.destroy(); } catch {}
@@ -287,7 +286,7 @@ module.exports = function controleInput(deps) {
       const pai = obterJanela && obterJanela();
       // NX+ minimizado (ex.: jogando): a confirmação é filha da janela e ficaria escondida; traz tudo para a frente
       if (pai && !pai.isDestroyed()) { try { if (pai.isMinimized()) pai.restore(); pai.show(); pai.focus(); } catch {} }
-      const permitiu = await perguntar(pai, nome, opcoes.detail, opcoes);
+      const permitiu = await perguntar(pai, nome, { alvo: ehJanela(fonte) ? 'a janela "' + fonte.name + '"' : 'a tela inteira', atalho: ATALHO }, opcoes);
       if (!permitiu) return { ok: false, motivo: 'recusado' };
       if (obterFonte() !== fonte) return { ok: false, motivo: 'fonte-mudou' };   // a live mudou enquanto o dono decidia
       if (e.sender.isDestroyed()) return { ok: false, motivo: 'origem' };
