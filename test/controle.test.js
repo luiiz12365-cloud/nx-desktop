@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const controleInput = require('../controle-input');
 
-function montar({ resposta = 0, fonte, limitesJanela } = {}) {
+function montar({ resposta = 0, fonte, limitesJanela, janelaPai = null } = {}) {
   const handlers = {}, ons = {}, log = [], envios = [], teclasHook = {};
   let lim = limitesJanela === undefined ? { x: 100, y: 50, w: 400, h: 300 } : limitesJanela;
   const ipcMain = { handle: (c, f) => { handlers[c] = f; }, on: (c, f) => { ons[c] = f; } };
@@ -35,7 +35,7 @@ function montar({ resposta = 0, fonte, limitesJanela } = {}) {
   const outro = { sender: { isDestroyed: () => false, send() {} }, senderFrame: e.senderFrame };
   const c = controleInput({
     ipcMain, dialog, screen, BrowserWindow: null, doSite: ev => !!ev.senderFrame, registrar: () => {},
-    injetor, gancho, obterFonte: () => fonteAtual, obterJanela: () => null
+    injetor, gancho, obterFonte: () => fonteAtual, obterJanela: () => janelaPai
   });
   return { c, handlers, ons, log, envios, e, outro, hook: teclasHook, usos: () => usos, dialogos: () => dialogos,
     setFonte: f => { fonteAtual = f; }, setLimites: v => { lim = v; }, setFoco: v => { emFoco = v; }, fonte: fontePadrao };
@@ -202,4 +202,14 @@ test('roda do mouse e botão que não foi apertado', async () => {
   assert.equal(m.log.length, 0, 'soltar botão que não estava apertado é ignorado');
   ev(m, 'u1', { t: 'w', dx: 0, dy: 100, x: 0.5, y: 0.5 });
   assert.deepEqual(m.log, [['mover', 500, 250], ['roda', 0, 100]]);
+});
+
+test('NX+ minimizado: a janela volta para a frente antes de pedir a confirmação', async () => {
+  const chamadas = [];
+  const janelaPai = { isDestroyed: () => false, isMinimized: () => true, restore: () => chamadas.push('restore'), show: () => chamadas.push('show'), focus: () => chamadas.push('focus') };
+  const m = montar({ janelaPai });
+  const r = await autorizar(m);
+  assert.equal(r.ok, true);
+  assert.deepEqual(chamadas, ['restore', 'show', 'focus']);
+  assert.equal(m.dialogos(), 1);
 });
