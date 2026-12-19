@@ -173,26 +173,59 @@ module.exports = function controleInput(deps) {
 
   // ---------- aviso visível para o dono (não aparece na transmissão) ----------
   function fecharAviso() { try { if (aviso && !aviso.isDestroyed()) aviso.close(); } catch {} aviso = null; }
+  let posAviso = null;      // onde o dono deixou o aviso (vale até fechar o app)
   function abrirAviso(nome, pausado) {
     fecharAviso();
     if (!BrowserWindow) return;
     try {
       const d = screen.getPrimaryDisplay();
       const w = new BrowserWindow({
-        width: 520, height: 44, x: Math.round(d.bounds.x + d.bounds.width / 2 - 260), y: d.bounds.y + 8,
-        frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false
+        width: 320, height: 30, useContentSize: true,
+        frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false,
+        webPreferences: { preload: path.join(__dirname, 'preload-aviso.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
       });
       w.setAlwaysOnTop(true, 'screen-saver');
-      w.setIgnoreMouseEvents(true);
+      w.setIgnoreMouseEvents(true, { forward: true });    // o mouse atravessa o aviso; só a barrinha da esquerda liga o clique (arrastar)
       w.setContentProtection(true);
-      const html = '<body style="margin:0;display:grid;place-items:center;height:100vh;font:600 13px Segoe UI,sans-serif;color:#fff">' +
-        '<div style="padding:10px 18px;border-radius:12px;background:' + (pausado ? '#3a3a40' : '#e50914') + ';border:1px solid #0008">' +
-        esc(nome) + (pausado ? ' está em pausa' : ' está controlando seu PC') + ' · parar: ' + ATALHO + '</div>';
-      w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-      w.once('ready-to-show', () => { try { w.showInactive(); } catch {} });
+      const html = '<!doctype html><meta charset="utf-8"><style>' +
+        'html,body{margin:0;overflow:hidden;background:transparent}' +
+        '#b{display:inline-flex;align-items:center;gap:6px;padding:0 10px 0 0;height:26px;border-radius:9px;border:1px solid #0008;white-space:nowrap;' +
+        'background:' + (pausado ? '#3a3a40' : '#e50914') + ';color:#fff;font:600 12px "Segoe UI",sans-serif}' +
+        '#g{align-self:stretch;display:grid;place-items:center;width:16px;border-radius:8px 0 0 8px;background:#0003;cursor:grab;font-size:10px;letter-spacing:-2px;user-select:none}' +
+        '#g:active{cursor:grabbing}</style>' +
+        '<div id="b"><span id="g">⋮⋮</span><span>' + esc(nome) + (pausado ? ' está em pausa' : ' está controlando seu PC') + ' · parar: ' + ATALHO + '</span></div>' +
+        '<script>(function(){var g=document.getElementById("g"),dentro=false,vai=false,ox=0,oy=0;' +
+        'function set(v){if(v!==dentro){dentro=v;nxAviso.interativo(v);}}' +
+        'g.addEventListener("mouseenter",function(){set(true);});' +
+        'g.addEventListener("mouseleave",function(){if(!vai)set(false);});' +
+        'g.addEventListener("pointerdown",function(e){if(e.button!==0)return;vai=true;ox=e.screenX-window.screenX;oy=e.screenY-window.screenY;g.setPointerCapture(e.pointerId);e.preventDefault();});' +
+        'g.addEventListener("pointermove",function(e){if(vai)nxAviso.mover(e.screenX-ox,e.screenY-oy);});' +
+        'function fim(){if(!vai)return;vai=false;if(!g.matches(":hover"))set(false);}' +
+        'g.addEventListener("pointerup",fim);g.addEventListener("pointercancel",fim);})();</script>';
       aviso = w;
+      w.webContents.once('did-finish-load', async () => {
+        try {
+          const [lw, lh] = await w.webContents.executeJavaScript('(function(){var r=document.getElementById("b").getBoundingClientRect();return [Math.ceil(r.width),Math.ceil(r.height)];})()');
+          if (w.isDestroyed() || aviso !== w) return;
+          const x = posAviso ? posAviso.x : Math.round(d.bounds.x + d.bounds.width / 2 - lw / 2), y = posAviso ? posAviso.y : d.bounds.y + 8;
+          w.setBounds({ x, y, width: lw + 2, height: lh + 2 });
+          w.showInactive();
+        } catch (err) { registrar('controle: aviso: ' + err.message); }
+      });
+      w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     } catch (e) { registrar('controle: aviso: ' + e.message); aviso = null; }
   }
+  // arrastar o aviso: só vale se vier da própria janelinha do aviso
+  const doAviso = e => aviso && !aviso.isDestroyed() && e.sender === aviso.webContents && e.senderFrame === aviso.webContents.mainFrame;
+  ipcMain.on('nx:aviso-interativo', (e, v) => { if (doAviso(e)) try { aviso.setIgnoreMouseEvents(v !== true, { forward: true }); } catch {} });
+  ipcMain.on('nx:aviso-mover', (e, x, y) => {
+    if (!doAviso(e) || !num(x) || !num(y)) return;
+    try {
+      const [lw, lh] = aviso.getSize(), area = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea;
+      const nx = Math.round(Math.min(area.x + area.width - lw, Math.max(area.x, x))), ny = Math.round(Math.min(area.y + area.height - lh, Math.max(area.y, y)));
+      aviso.setPosition(nx, ny); posAviso = { x: nx, y: ny };
+    } catch {}
+  });
 
   // ---------- atalho de emergência (físico, global) ----------
   function ligarAtalho() {
