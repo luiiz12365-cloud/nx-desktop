@@ -64,24 +64,36 @@ $('chk').onchange = rotulo;
 $('no').onclick = () => seletor.responder(null);
 $('ok').onclick = enviar;
 addEventListener('keydown', e => { if (e.key === 'Escape') seletor.responder(null); });
-seletor.dados().then(d => {
+const itens = new Map();   // id -> botão (a lista é atualizada a cada 2,5 s: janelas abertas depois aparecem sozinhas)
+function desenhar(d) {
   temSom = d.temSom;
   if (!temSom) { $('som').style.display = 'none'; $('esp').hidden = false; }
+  const ids = new Set(d.fontes.map(f => f.id));
+  for (const [id, b] of [...itens]) if (!ids.has(id)) {
+    b.remove(); itens.delete(id);
+    if (escolhido === id) { escolhido = null; $('ok').disabled = true; }
+  }
   for (const f of d.fontes) {
-    const b = document.createElement('button'); b.className = 'item';
-    const mini = document.createElement('img'); mini.className = 'mini'; mini.src = f.miniatura; mini.alt = '';
-    const nome = document.createElement('div'); nome.className = 'nome';
-    const t = document.createElement('span'); t.textContent = f.nome; nome.append(t);
-    b.append(mini, nome); b.title = f.nome;
-    b.onclick = () => {
-      document.querySelectorAll('.item').forEach(x => x.classList.remove('sel'));
-      b.classList.add('sel'); escolhido = f.id; $('ok').disabled = false; ehTela = f.tela; rotulo();
-    };
-    b.ondblclick = enviar;
-    $(f.tela ? 'telas' : 'janelas').append(b);
+    let b = itens.get(f.id);
+    if (!b) {
+      b = document.createElement('button'); b.className = 'item';
+      const mini = document.createElement('img'); mini.className = 'mini'; mini.alt = '';
+      const nome = document.createElement('div'); nome.className = 'nome'; nome.append(document.createElement('span'));
+      b.append(mini, nome);
+      b.onclick = () => {
+        document.querySelectorAll('.item').forEach(x => x.classList.remove('sel'));
+        b.classList.add('sel'); escolhido = f.id; $('ok').disabled = false; ehTela = f.tela; rotulo();
+      };
+      b.ondblclick = () => { escolhido = f.id; ehTela = f.tela; enviar(); };
+      itens.set(f.id, b); $(f.tela ? 'telas' : 'janelas').append(b);
+    }
+    b.querySelector('.mini').src = f.miniatura;
+    const t = b.querySelector('.nome span'); if (t.textContent !== f.nome) { t.textContent = f.nome; b.title = f.nome; }
   }
   $('espera').hidden = true;
   $('sj').hidden = !$('janelas').children.length;
   $('st').hidden = !$('telas').children.length;
-});
+}
+seletor.dados().then(desenhar);
+setInterval(() => seletor.dados(true).then(desenhar).catch(() => {}), 2500);
 </script></body></html>
