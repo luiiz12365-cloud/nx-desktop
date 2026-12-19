@@ -1,7 +1,7 @@
 {
   "name": "nx-app",
   "productName": "NX+",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "NX+ para PC",
   "author": "NX+",
   "main": "main.js",
@@ -12,7 +12,7 @@
   "build": {
     "appId": "com.nx.plus",
     "productName": "NX+",
-    "files": ["main.js", "preload.js", "preload-site.js", "ptt-global.js", "gancho.js", "controle-input.js", "controle-teclas.js", "controle-win.js", "discord-presence.js", "seletor.html", "confirmar-controle.html", "preload-confirmar.js", "icon.png"],
+    "files": ["main.js", "preload.js", "preload-site.js", "ptt-global.js", "gancho.js", "controle-input.js", "controle-teclas.js", "controle-win.js", "discord-presence.js", "seletor.html", "confirmar-controle.html", "preload-confirmar.js", "preload-aviso.js", "icon.png"],
     "npmRebuild": false,
     "asarUnpack": ["node_modules/uiohook-napi/**", "node_modules/koffi/**"],
     "extraResources": [{ "from": "loopback", "to": "loopback" }],
