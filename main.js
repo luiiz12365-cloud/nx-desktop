@@ -114,12 +114,11 @@ async function escolherTela(request, callback) {
   seletorAberto = true;
   try {
     // a janela abre na hora; as miniaturas chegam depois
-    const lista = desktopCapturer.getSources({
-      types: ['screen', 'window'], thumbnailSize: { width: 240, height: 135 }
-    });
-    lista.catch(() => {});
-    const escolha = await abrirSeletor(lista, request.audioRequested && process.platform === 'win32');
-    const fonte = escolha && (await lista).find(f => f.id === escolha.id);
+    const buscar = () => desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 240, height: 135 } });
+    const ref = { lista: buscar() };   // o seletor atualiza essa lista sozinho (janelas abertas depois aparecem)
+    ref.lista.catch(() => {});
+    const escolha = await abrirSeletor(ref, buscar, request.audioRequested && process.platform === 'win32');
+    const fonte = escolha && (await ref.lista).find(f => f.id === escolha.id);
     if (!fonte) return negar();
     const resposta = { video: fonte };
     somPendente = null;
@@ -137,7 +136,7 @@ async function escolherTela(request, callback) {
   }
 }
 
-function abrirSeletor(lista, temSom) {
+function abrirSeletor(ref, buscar, temSom) {
   return new Promise(resolve => {
     const win = new BrowserWindow({
       parent: janela, modal: true, width: 760, height: 580, frame: false, resizable: false,
@@ -150,13 +149,15 @@ function abrirSeletor(lista, temSom) {
       resultado = r; win.close();
     };
     ipcMain.on('seletor:resposta', responder);
-    ipcMain.handle('seletor:dados', async () => ({
+    ipcMain.handle('seletor:dados', async (e, refrescar) => {
+      if (refrescar) { const nova = buscar(); try { await nova; ref.lista = nova; } catch {} }   // se falhar, fica com a lista anterior
+      return {
       temSom,
-      fontes: (await lista).map(f => ({
+      fontes: (await ref.lista).map(f => ({
         id: f.id, nome: f.name, tela: f.id.startsWith('screen:'),
         miniatura: f.thumbnail.toDataURL()
       }))
-    }));
+    }; });
     win.on('closed', () => {
       ipcMain.removeListener('seletor:resposta', responder);
       ipcMain.removeHandler('seletor:dados');
