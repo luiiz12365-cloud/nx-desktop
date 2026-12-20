@@ -131,7 +131,19 @@ module.exports = function controleInput(deps) {
         try { if (screen.screenToDipPoint) dip = screen.screenToDipPoint({ x: px, y: py }); } catch {}
         sessao.detector.injetou({ x: px, y: py }, dip);
       }
-      injetor.mover(px, py);
+      // Auto-ajuste: depois de mover, confere onde o cursor realmente parou. Se parou fora do ponto (escala do Windows,
+      // arredondamento), guarda a diferença e corrige na hora, para a seta da live ficar exatamente onde o controlador aponta.
+      // Diferenças grandes (> 60 px) são ignoradas: aí o problema é outro e corrigir pioraria.
+      const cal = sessao.cal || (sessao.cal = { x: 0, y: 0 });
+      injetor.mover(px - cal.x, py - cal.y);
+      const real = injetor.posicao && injetor.posicao();
+      if (real) {
+        const ex = real.x - px, ey = real.y - py;
+        if ((Math.abs(ex) > 1 || Math.abs(ey) > 1) && Math.abs(ex) <= 60 && Math.abs(ey) <= 60) {
+          cal.x = Math.max(-60, Math.min(60, cal.x + ex)); cal.y = Math.max(-60, Math.min(60, cal.y + ey));
+          injetor.mover(px - cal.x, py - cal.y);
+        }
+      }
     };
     switch (v.t) {
       case 'm': posicionar(); break;
