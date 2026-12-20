@@ -86,7 +86,7 @@ function validar(ev) {
 }
 
 module.exports = function controleInput(deps) {
-  const { ipcMain, dialog, screen, BrowserWindow, doSite, registrar, injetor, gancho, obterFonte, obterJanela } = deps;
+  const { ipcMain, dialog, screen, BrowserWindow, doSite, registrar, injetor, gancho, obterFonte, obterJanela, medirFonte } = deps;
   let sessao = null;        // { id, nome, sender, fonte, pausado, teclas:Set, botoes:Set }
   let autorizando = false;
   let aviso = null;         // janelinha "X está controlando" (fora da captura)
@@ -99,13 +99,51 @@ module.exports = function controleInput(deps) {
   const hwndDe = fonte => Number(String(fonte.id).split(':')[1]);
   const ehJanela = fonte => String(fonte.id).startsWith('window:');
 
+  // Qual área da janela é a que aparece no vídeo? Compara o formato (proporção) do quadro realmente capturado com cada candidata.
+  function escolherRegiao(c, quadro) {
+    const lista = [c.visivel, c.total].filter(Boolean);
+    if (!lista.length) return null;
+    if (!quadro || lista.length === 1) return lista[0];
+    const asp = quadro.w / quadro.h;
+    let melhor = lista[0], dif = Infinity;
+    for (const r of lista) { const d = Math.abs(r.w / r.h - asp) / asp; if (d < dif - 1e-4) { melhor = r; dif = d; } }   // empate: fica com a área visível
+    return melhor;
+  }
+  function telaDaFonte(fonte) {
+    const todas = screen.getAllDisplays();
+    let d = todas.find(x => fonte.display_id !== undefined && fonte.display_id !== '' && String(x.id) === String(fonte.display_id));
+    if (!d) { const n = Number(String(fonte.id).split(':')[1]); d = Number.isInteger(n) && todas[n] ? todas[n] : screen.getPrimaryDisplay(); }   // sem display_id: usa a ordem da tela
+    return d;
+  }
   function limitesDaFonte(fonte) {
-    if (ehJanela(fonte)) return injetor.limitesJanela(hwndDe(fonte));
-    const d = screen.getAllDisplays().find(x => String(x.id) === String(fonte.display_id)) || screen.getPrimaryDisplay();
+    if (ehJanela(fonte)) {
+      const h = hwndDe(fonte);
+      if (injetor.candidatosJanela) {
+        const c = injetor.candidatosJanela(h);
+        if (!c) return null;
+        const r = escolherRegiao(c, sessao && sessao.quadro);
+        if (sessao && r) medirSePrecisar(fonte, r);
+        return r;
+      }
+      return injetor.limitesJanela(h);
+    }
+    const d = telaDaFonte(fonte);
     let r;
     try { r = screen.dipToScreenRect(null, d.bounds); }
     catch { const f = d.scaleFactor || 1; r = { x: d.bounds.x * f, y: d.bounds.y * f, width: d.bounds.width * f, height: d.bounds.height * f }; }
     return { x: r.x, y: r.y, w: r.width, h: r.height };
+  }
+  // mede o quadro capturado (uma vez, e de novo se a janela mudar de tamanho); roda em segundo plano, sem travar o mouse
+  function medirSePrecisar(fonte, r) {
+    if (!medirFonte || !sessao) return;
+    const s = sessao, chave = r.w + 'x' + r.h;
+    if (s.medindo || s.quadroChave === chave || Date.now() - (s.medidoEm || 0) < 1500) return;
+    s.medindo = true; s.medidoEm = Date.now();
+    Promise.resolve().then(() => medirFonte(fonte)).then(q => {
+      if (sessao !== s || !q) return;
+      s.quadro = q; s.quadroChave = chave; janelaCache = null;
+      registrar('controle: quadro capturado ' + q.w + 'x' + q.h + ' · área usada ' + chave);
+    }).catch(() => {}).finally(() => { s.medindo = false; });
   }
   function limites() {
     const agora = Date.now();
@@ -125,23 +163,24 @@ module.exports = function controleInput(deps) {
     const lim = limites();
     if (!lim) return parar('fonte-indisponivel');
     const posicionar = () => {
-      const px = Math.round(lim.x + v.x * (lim.w - 1)), py = Math.round(lim.y + v.y * (lim.h - 1));
+      // ponto do pixel sob o ponteiro: o vídeo tem lim.w pixels de largura, então 0..1 vira 0..(w-1) pelo pixel que contém o ponto
+      const px = lim.x + Math.min(lim.w - 1, Math.floor(v.x * lim.w)), py = lim.y + Math.min(lim.h - 1, Math.floor(v.y * lim.h));
       if (sessao.detector) {
         let dip = { x: px, y: py };
         try { if (screen.screenToDipPoint) dip = screen.screenToDipPoint({ x: px, y: py }); } catch {}
         sessao.detector.injetou({ x: px, y: py }, dip);
       }
-      // Auto-ajuste: depois de mover, confere onde o cursor realmente parou. Se parou fora do ponto (escala do Windows,
-      // arredondamento), guarda a diferença e corrige na hora, para a seta da live ficar exatamente onde o controlador aponta.
-      // Diferenças grandes (> 60 px) são ignoradas: aí o problema é outro e corrigir pioraria.
+      // Auto-ajuste: depois de mover, confere onde o cursor realmente parou. Diferença grande (2 a 60 px) vira correção fixa (escala do
+      // Windows etc.); diferença de 1 px (arredondamento) é corrigida só nesse movimento, para a seta cair exatamente no ponto.
+      // Diferenças maiores que 60 px são ignoradas: aí o problema é outro e corrigir pioraria.
       const cal = sessao.cal || (sessao.cal = { x: 0, y: 0 });
       injetor.mover(px - cal.x, py - cal.y);
       const real = injetor.posicao && injetor.posicao();
       if (real) {
         const ex = real.x - px, ey = real.y - py;
-        if ((Math.abs(ex) > 1 || Math.abs(ey) > 1) && Math.abs(ex) <= 60 && Math.abs(ey) <= 60) {
-          cal.x = Math.max(-60, Math.min(60, cal.x + ex)); cal.y = Math.max(-60, Math.min(60, cal.y + ey));
-          injetor.mover(px - cal.x, py - cal.y);
+        if (Math.abs(ex) <= 60 && Math.abs(ey) <= 60 && (ex || ey)) {
+          if (Math.abs(ex) > 1 || Math.abs(ey) > 1) { cal.x = Math.max(-60, Math.min(60, cal.x + ex)); cal.y = Math.max(-60, Math.min(60, cal.y + ey)); injetor.mover(px - cal.x, py - cal.y); }
+          else injetor.mover(px - cal.x - ex, py - cal.y - ey);
         }
       }
     };
@@ -343,6 +382,14 @@ module.exports = function controleInput(deps) {
       if (!ligarAtalho()) return { ok: false, motivo: 'sem-atalho' };            // sem o atalho de emergência, não libera
       sessao = { id, nome, sender: e.sender, fonte, pausado: false, teclas: new Set(), botoes: new Set(), detector: criarDetector() };
       janelaCache = null;
+      if (medirFonte && ehJanela(fonte)) {   // mede o quadro já na autorização (no máximo 1,5 s) para o primeiro movimento já cair no ponto certo
+        const s = sessao;
+        try {
+          const c = injetor.candidatosJanela && injetor.candidatosJanela(hwndDe(fonte));
+          const q = await Promise.race([Promise.resolve().then(() => medirFonte(fonte)), new Promise(r => setTimeout(() => r(null), 1500))]);
+          if (q && sessao === s && c) { const r = escolherRegiao(c, q); s.quadro = q; s.quadroChave = r.w + 'x' + r.h; registrar('controle: quadro capturado ' + q.w + 'x' + q.h + ' · área usada ' + s.quadroChave); }
+        } catch {}
+      }
       abrirAviso(nome, false);
       registrar('controle: autorizado');
       return { ok: true, atalho: ATALHO };
