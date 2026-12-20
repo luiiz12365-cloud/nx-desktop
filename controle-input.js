@@ -17,6 +17,7 @@
 //   controleFimDaLive()                a live acabou
 //   aoControleFim(fn)                  fn({ motivo }) quando a sessão acaba por qualquer motivo
 const TECLAS = require('./controle-teclas');
+const { acharRegiao } = require('./calibrar-quadro');
 const path = require('path');
 
 const ATALHO = 'Ctrl+Alt+Shift+C';
@@ -86,7 +87,7 @@ function validar(ev) {
 }
 
 module.exports = function controleInput(deps) {
-  const { ipcMain, dialog, screen, BrowserWindow, doSite, registrar, injetor, gancho, obterFonte, obterJanela, medirFonte } = deps;
+  const { ipcMain, dialog, screen, BrowserWindow, doSite, registrar, injetor, gancho, obterFonte, obterJanela, medirFonte, lerQuadros } = deps;
   let sessao = null;        // { id, nome, sender, fonte, pausado, teclas:Set, botoes:Set }
   let autorizando = false;
   let aviso = null;         // janelinha "X está controlando" (fora da captura)
@@ -121,6 +122,11 @@ module.exports = function controleInput(deps) {
       if (injetor.candidatosJanela) {
         const c = injetor.candidatosJanela(h);
         if (!c) return null;
+        const ref = c.visivel || c.total, chave = ref.w + 'x' + ref.h;
+        const aj = sessao && sessao.ajuste;
+        // posição medida pela imagem (a mais confiável): vale enquanto a janela não mudar de tamanho; se mover, acompanha
+        if (aj && aj.chave === chave) return { x: ref.x + aj.dx, y: ref.y + aj.dy, w: aj.w, h: aj.h };
+        if (sessao) calibrarSePrecisar(fonte, c, chave);
         const r = escolherRegiao(c, sessao && sessao.quadro);
         if (sessao && r) medirSePrecisar(fonte, r);
         return r;
@@ -132,6 +138,37 @@ module.exports = function controleInput(deps) {
     try { r = screen.dipToScreenRect(null, d.bounds); }
     catch { const f = d.scaleFactor || 1; r = { x: d.bounds.x * f, y: d.bounds.y * f, width: d.bounds.width * f, height: d.bounds.height * f }; }
     return { x: r.x, y: r.y, w: r.width, h: r.height };
+  }
+  // calibração por imagem: compara a janela capturada com o monitor para achar o canto exato do quadro (em segundo plano)
+  function calibrarSePrecisar(fonte, c, chave) {
+    if (!lerQuadros || !sessao) return;
+    const s = sessao, espera = (s.falhasCal || 0) < 3 ? 2500 : 15000;   // não fica capturando sem parar se a imagem não ajudar
+    if (s.calibrando || Date.now() - (s.calibradoEm || 0) < espera) return;
+    s.calibrando = true; s.calibradoEm = Date.now();
+    calibrar(s, fonte, c, chave).catch(err => { s.falhasCal = (s.falhasCal || 0) + 1; registrar('controle: calibração: ' + err.message); }).finally(() => { s.calibrando = false; });
+  }
+  async function calibrar(s, fonte, c, chave) {
+    const ref = c.visivel || c.total;
+    const cx = Math.round(ref.x + ref.w / 2), cy = Math.round(ref.y + ref.h / 2);
+    let dip = { x: cx, y: cy };
+    try { if (screen.screenToDipPoint) dip = screen.screenToDipPoint({ x: cx, y: cy }); } catch {}
+    const d = screen.getDisplayNearestPoint ? screen.getDisplayNearestPoint(dip) : screen.getPrimaryDisplay();
+    let tr;
+    try { tr = screen.dipToScreenRect(null, d.bounds); }
+    catch { const f = d.scaleFactor || 1; tr = { x: d.bounds.x * f, y: d.bounds.y * f, width: d.bounds.width * f, height: d.bounds.height * f }; }
+    const rs = [c.visivel, c.total, c.cliente].filter(Boolean);
+    const q = await lerQuadros(fonte, {
+      displayId: String(d.id), tela: { w: Math.round(tr.width), h: Math.round(tr.height) },
+      janela: { w: Math.max(...rs.map(r => r.w)) + 64, h: Math.max(...rs.map(r => r.h)) + 64 }
+    });
+    if (sessao !== s) return;
+    if (!q) { s.falhasCal = (s.falhasCal || 0) + 1; return; }
+    const cands = [['visivel', c.visivel], ['total', c.total], ['cliente', c.cliente]].filter(x => x[1]).map(([nome, r]) => ({ nome, ...r, raio: 24 }));
+    cands.push({ nome: 'quadro', x: ref.x, y: ref.y, w: q.janela.w, h: q.janela.h, raio: 40 });   // tamanho exato do quadro lido
+    const r = acharRegiao({ tela: { ...q.tela, origemX: tr.x, origemY: tr.y, fisW: tr.width, fisH: tr.height }, janela: q.janela, candidatos: cands });
+    if (!r) { s.falhasCal = (s.falhasCal || 0) + 1; registrar('controle: calibração por imagem inconclusiva (janela escondida ou sem detalhes)'); return; }
+    s.falhasCal = 0; s.ajuste = { chave, dx: r.x - ref.x, dy: r.y - ref.y, w: r.w, h: r.h, nome: r.nome }; janelaCache = null;
+    registrar('controle: quadro localizado pela imagem · ' + r.nome + ' ' + r.w + 'x' + r.h + ' · deslocamento ' + s.ajuste.dx + ',' + s.ajuste.dy + ' · confiança ' + r.score.toFixed(2));
   }
   // mede o quadro capturado (uma vez, e de novo se a janela mudar de tamanho); roda em segundo plano, sem travar o mouse
   function medirSePrecisar(fonte, r) {
