@@ -104,6 +104,25 @@ ipcMain.on('nx:controle-fim-live', e => { if (!doSite(e)) return; fonteAtual = n
 ipcMain.handle('nx:titulo-janela', e => doSite(e) ? tituloJanela : null);
 ipcMain.on('nx:som-parar', e => { if (doSite(e)) pararSom(); });
 
+// vigia a janela que está sendo transmitida: se ela some da lista do Windows (fechou/travou), avisa o site para parar a transmissão
+let vigia = null;
+function vigiarJanela(fonte) {
+  clearInterval(vigia); vigia = null;
+  if (!fonte.id.startsWith('window:')) return;
+  let faltas = 0;
+  vigia = setInterval(async () => {
+    if (!fonteAtual || fonteAtual.id !== fonte.id) { clearInterval(vigia); vigia = null; return; }
+    try {
+      const lista = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
+      faltas = lista.some(f => f.id === fonte.id) ? 0 : faltas + 1;
+      if (faltas >= 3) {   // sumiu por ~6 s seguidos
+        clearInterval(vigia); vigia = null; fonteAtual = null; controle.parar('janela-transmitida-fechou');
+        if (janela && !janela.isDestroyed()) janela.webContents.send('nx:fonte-fechada');
+      }
+    } catch {}
+  }, 2000);
+}
+
 async function escolherTela(request, callback) {
   const negar = () => { cancelouEm = Date.now(); try { callback({}); } catch {} };
   // o site tenta de novo quando falha; não reabre a pergunta logo após cancelar
@@ -125,6 +144,7 @@ async function escolherTela(request, callback) {
     controle.parar('nova-transmissao');   // trocou o que transmite: o controle anterior não vale mais
     fonteAtual = { id: fonte.id, name: fonte.name, display_id: fonte.display_id };
     tituloJanela = fonte.id.startsWith('window:') ? fonte.name : null;
+    vigiarJanela(fonte);
     if (escolha.som) {
       // janela: só o som dela (capturado à parte e entregue ao site); tela inteira: som do computador todo
       if (fonte.id.startsWith('window:') && process.platform === 'win32') somPendente = { fonte };
@@ -214,6 +234,18 @@ async function iniciar() {
   janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); discord.atualizar(null); });
   janela.webContents.on('render-process-gone', ptt.parar);
   janela.webContents.on('render-process-gone', () => { fonteAtual = null; controle.parar('site-caiu'); discord.atualizar(null); });
+  // a página do site travou/caiu (tela preta): registra o motivo e recarrega sozinha (no máximo 3 vezes por minuto)
+  const quedas = [];
+  janela.webContents.on('render-process-gone', (e, d) => {
+    registrar('página caiu: ' + (d && d.reason) + ' (código ' + (d && d.exitCode) + ')');
+    const agora = Date.now(); while (quedas.length && agora - quedas[0] > 60000) quedas.shift();
+    quedas.push(agora);
+    if (!janela || janela.isDestroyed()) return;
+    if (quedas.length > 3) return void janela.loadURL(aviso('O NX+ travou várias vezes.<br><br><a style="color:#e50914" href="' + SITE + '">Tentar de novo</a>')).catch(() => {});
+    setTimeout(() => { if (janela && !janela.isDestroyed()) janela.loadURL(SITE).catch(() => {}); }, 500);
+  });
+  janela.webContents.on('unresponsive', () => registrar('página não respondeu'));
+  app.on('child-process-gone', (e, d) => registrar('processo caiu: ' + d.type + ' / ' + d.reason));
   janela.on('closed', pararSom);
   janela.on('closed', () => controle.parar('janela-fechada'));
   discord.iniciar();
