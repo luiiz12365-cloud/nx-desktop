@@ -85,7 +85,7 @@ ipcMain.handle('nx:som-janela', async e => {
   if (!pend) return { ok: false, motivo: 'nenhuma' };
   if (process.platform !== 'win32') return { ok: false, motivo: 'sistema' };
   if (!fs.existsSync(path.join(PASTA_SOM, 'ApplicationLoopback.exe'))) { registrar('som: pasta loopback não encontrada em ' + PASTA_SOM); return { ok: false, motivo: 'sem-binario' }; }
-  const pid = await acharPid(pend.fonte);
+  const pid = await (pend.pid || acharPid(pend.fonte));
   if (!pid) return { ok: false, motivo: 'sem-processo' };
   iniciarSom(pid, e.sender);
   return { ok: true, taxa: 48000, canais: 2 };
@@ -173,7 +173,7 @@ async function escolherTela(request, callback) {
     vigiarJanela(fonte);
     if (escolha.som) {
       // janela: só o som dela (capturado à parte e entregue ao site); tela inteira: som do computador todo
-      if (fonte.id.startsWith('window:') && process.platform === 'win32') somPendente = { fonte };
+      if (fonte.id.startsWith('window:') && process.platform === 'win32') somPendente = { fonte, pid: acharPid(fonte).catch(() => null) };   // já procura o programa da janela enquanto o site prepara a live
       else resposta.audio = 'loopback';
     }
     callback(resposta);
