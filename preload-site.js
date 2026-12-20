@@ -1,6 +1,7 @@
 // Ponte entre o app e o site: só o que o site precisa para pegar o som de uma janela.
 const { contextBridge, ipcRenderer } = require('electron');
-let ouvinte = null, ouvintePtt = null, ouvinteAprendida = null, ouvinteControleFim = null;
+let ouvinte = null, ouvintePtt = null, ouvinteAprendida = null, ouvinteControleFim = null, ouvinteFonteFechada = null;
+ipcRenderer.on('nx:fonte-fechada', () => { if (ouvinteFonteFechada) ouvinteFonteFechada(); });
 ipcRenderer.on('nx:ptt', (e, apertada) => { if (ouvintePtt) ouvintePtt(apertada); });
 ipcRenderer.on('nx:ptt-aprendida', (e, r) => { if (ouvinteAprendida) ouvinteAprendida(r); });
 ipcRenderer.on('nx:som', (e, dados) => { if (ouvinte) ouvinte(dados); });
@@ -22,6 +23,7 @@ contextBridge.exposeInMainWorld('nxDesktop', {
   controlePausar: pausar => ipcRenderer.send('nx:controle-pausar', !!pausar),
   controleRevogar: () => ipcRenderer.send('nx:controle-revogar'),
   controleFimDaLive: () => ipcRenderer.send('nx:controle-fim-live'),
+  aoFonteFechada: fn => { ouvinteFonteFechada = fn; },                               // a janela transmitida foi fechada
   aoControleFim: fn => { ouvinteControleFim = fn; },                                 // fn({ motivo })
   // Discord Rich Presence: { aoVivo:true, titulo, espectadores, desde } enquanto transmite; qualquer outra coisa = só "Usando o NX+"
   discordAtualizar: dados => ipcRenderer.send('nx:discord', dados)
