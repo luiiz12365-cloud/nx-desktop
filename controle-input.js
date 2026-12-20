@@ -343,7 +343,20 @@ module.exports = function controleInput(deps) {
     if (!v) return;
     const agora = Date.now();
     if (agora - janela1s >= 1000) { janela1s = agora; contMove = 0; contTotal = 0; }
-    if (++contTotal > LIMITE_TOTAL || (v.t === 'm' && ++contMove > LIMITE_MOVE)) return;
+    if (++contTotal > LIMITE_TOTAL || (v.t === 'm' && ++contMove > LIMITE_MOVE)) {
+      // movimento descartado pelo limite: guarda o ÚLTIMO e aplica logo depois, para o mouse não parar longe de onde o controlador parou
+      if (v.t === 'm' && sessao) {
+        const alvo = sessao;
+        alvo.moveFinal = v;
+        if (!alvo.timerMove) alvo.timerMove = setTimeout(() => {
+          alvo.timerMove = null;
+          const f = alvo.moveFinal; alvo.moveFinal = null;
+          if (f && sessao === alvo && !alvo.pausado) { try { aplicar(f); } catch {} }
+        }, 60);
+      }
+      return;
+    }
+    if (v.t === 'm' && sessao.moveFinal) sessao.moveFinal = null;   // este movimento é mais novo que o guardado
     // controlador no mesmo PC: encerra antes de mexer no cursor ou puxar o jogo pra frente (o site avisa a pessoa)
     if (v.p && (v.t === 'm' || v.t === 'd') && sessao.detector) {
       const c = cursorReal();
