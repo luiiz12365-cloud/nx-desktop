@@ -14,11 +14,13 @@ function carregar() {
     const KEYBDINPUT = koffi.struct('KEYBDINPUT', { wVk: 'uint16', wScan: 'uint16', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr_t' });
     const INPUT_U = koffi.union('INPUT_U', { mi: MOUSEINPUT, ki: KEYBDINPUT });
     const INPUT = koffi.struct('INPUT', { type: 'uint32', u: INPUT_U });
+    koffi.struct('POINT', { x: 'long', y: 'long' });
     koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
     API = {
       tam: koffi.sizeof(INPUT),
       SendInput: user32.func('uint32 SendInput(uint32 cInputs, INPUT *pInputs, int cbSize)'),
       GetSystemMetrics: user32.func('int GetSystemMetrics(int nIndex)'),
+      GetCursorPos: user32.func('bool GetCursorPos(_Out_ POINT *lpPoint)'),
       GetWindowRect: user32.func('bool GetWindowRect(intptr_t hWnd, _Out_ RECT *lpRect)'),
       IsIconic: user32.func('bool IsIconic(intptr_t hWnd)'),
       DwmGetWindowAttribute: dwm ? dwm.func('int DwmGetWindowAttribute(intptr_t hwnd, uint32 dwAttribute, _Out_ RECT *pvAttribute, uint32 cbAttribute)') : null,
@@ -58,6 +60,12 @@ module.exports = {
     const v = virtual();
     mouse(MOVE | ABS | VIRTUALDESK,
       Math.round((px - v.x) * 65535 / Math.max(1, v.w - 1)), Math.round((py - v.y) * 65535 / Math.max(1, v.h - 1)), 0);
+  },
+  // onde o cursor está de verdade agora (pixels reais); null se o Windows não informar
+  posicao() {
+    const a = carregar(); if (!a) return null;
+    const p = {};
+    try { return a.GetCursorPos(p) ? { x: p.x, y: p.y } : null; } catch { return null; }
   },
   botao(b, baixo) { const d = BOTOES[b]; if (d) mouse(baixo ? d[0] : d[1], 0, 0, d[2]); },
   roda(dx, dy) { // dx/dy no padrão do navegador (dy > 0 = rolar para baixo); no Windows positivo = para cima
