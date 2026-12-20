@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const controleInput = require('../controle-input');
 
-function montar({ resposta = 0, fonte, limitesJanela, janelaPai = null } = {}) {
+function montar({ resposta = 0, fonte, limitesJanela, janelaPai = null, candidatos, medirFonte } = {}) {
   const handlers = {}, ons = {}, log = [], envios = [], teclasHook = {};
   let lim = limitesJanela === undefined ? { x: 100, y: 50, w: 400, h: 300 } : limitesJanela;
   const ipcMain = { handle: (c, f) => { handlers[c] = f; }, on: (c, f) => { ons[c] = f; } };
@@ -17,6 +17,7 @@ function montar({ resposta = 0, fonte, limitesJanela, janelaPai = null } = {}) {
   const injetor = {
     disponivel: () => true,
     limitesJanela: () => lim,
+    ...(candidatos ? { candidatosJanela: () => candidatos } : {}),
     mover: (x, y) => log.push(['mover', x, y]), botao: (b, d) => log.push(['botao', b, d]),
     roda: (x, y) => log.push(['roda', x, y]), tecla: (s, e, d) => log.push(['tecla', s, e, d]),
     emFoco: () => emFoco, focar: () => { log.push(['focar']); }
@@ -35,7 +36,7 @@ function montar({ resposta = 0, fonte, limitesJanela, janelaPai = null } = {}) {
   const outro = { sender: { isDestroyed: () => false, send() {} }, senderFrame: e.senderFrame };
   const c = controleInput({
     ipcMain, dialog, screen, BrowserWindow: null, doSite: ev => !!ev.senderFrame, registrar: () => {},
-    injetor, gancho, obterFonte: () => fonteAtual, obterJanela: () => janelaPai
+    injetor, gancho, obterFonte: () => fonteAtual, obterJanela: () => janelaPai, medirFonte
   });
   return { c, handlers, ons, log, envios, e, outro, hook: teclasHook, usos: () => usos, dialogos: () => dialogos,
     setFonte: f => { fonteAtual = f; }, setLimites: v => { lim = v; }, setFoco: v => { emFoco = v; }, fonte: fontePadrao };
@@ -212,4 +213,28 @@ test('NX+ minimizado: a janela volta para a frente antes de pedir a confirmaçã
   assert.equal(r.ok, true);
   assert.deepEqual(chamadas, ['restore', 'show', 'focus']);
   assert.equal(m.dialogos(), 1);
+});
+
+test('janela: usa a área que bate com o quadro capturado (visível ou total)', async () => {
+  const fonteJanela = { id: 'window:123:0', name: 'Jogo' };
+  const cand = { visivel: { x: 108, y: 50, w: 400, h: 300 }, total: { x: 100, y: 42, w: 416, h: 308 } };
+  // o quadro capturado tem o formato da área VISÍVEL (400x300): o ponto 0,0 cai no canto da área visível
+  let m = montar({ fonte: fonteJanela, candidatos: cand, medirFonte: async () => ({ w: 400, h: 300 }) });
+  assert.equal((await autorizar(m)).ok, true);
+  ev(m, 'u1', { t: 'm', x: 0, y: 0 });
+  assert.deepEqual(m.log[0], ['mover', 108, 50]);
+  // o quadro capturado tem o formato da área TOTAL (416x308): o ponto 0,0 cai no canto da área total
+  m = montar({ fonte: fonteJanela, candidatos: cand, medirFonte: async () => ({ w: 416, h: 308 }) });
+  assert.equal((await autorizar(m)).ok, true);
+  ev(m, 'u1', { t: 'm', x: 0, y: 0 });
+  assert.deepEqual(m.log[0], ['mover', 100, 42]);
+});
+
+test('posição: o meio e as bordas do vídeo caem no pixel certo', async () => {
+  const m = montar({ fonte: { id: 'window:9:0', name: 'J' }, limitesJanela: { x: 10, y: 20, w: 101, h: 51 } });
+  assert.equal((await autorizar(m)).ok, true);
+  ev(m, 'u1', { t: 'm', x: 0, y: 0 });
+  ev(m, 'u1', { t: 'm', x: 1, y: 1 });
+  ev(m, 'u1', { t: 'm', x: 0.5, y: 0.5 });
+  assert.deepEqual(m.log, [['mover', 10, 20], ['mover', 110, 70], ['mover', 60, 45]]);
 });
