@@ -56,10 +56,12 @@ function virtual() {
 module.exports = {
   disponivel: () => !!carregar(),
   // pixels reais da tela (todas as telas juntas)
+  // O Windows converte 0..65535 em pixel por truncamento (pixel = norm * tamanho / 65536). Por isso o valor certo para cair
+  // EXATAMENTE no pixel px é o arredondamento para cima de px * 65536 / tamanho (o antigo px * 65535 / (tamanho - 1) errava até 1 px).
   mover(px, py) {
     const v = virtual();
-    mouse(MOVE | ABS | VIRTUALDESK,
-      Math.round((px - v.x) * 65535 / Math.max(1, v.w - 1)), Math.round((py - v.y) * 65535 / Math.max(1, v.h - 1)), 0);
+    const norm = (p, ini, tam) => Math.min(65535, Math.max(0, Math.ceil((p - ini) * 65536 / Math.max(1, tam))));
+    mouse(MOVE | ABS | VIRTUALDESK, norm(px, v.x, v.w), norm(py, v.y, v.h), 0);
   },
   // onde o cursor está de verdade agora (pixels reais); null se o Windows não informar
   posicao() {
@@ -75,17 +77,20 @@ module.exports = {
   tecla(scan, estendida, baixo) {
     enviar({ type: 1, u: { ki: { wVk: 0, wScan: scan, dwFlags: 0x8 | (baixo ? 0 : 0x2) | (estendida ? 0x1 : 0), time: 0, dwExtraInfo: 0 } } });
   },
-  limitesJanela(hwnd) {
+  // As duas áreas possíveis da janela: visivel (sem a sombra/bordas invisíveis) e total (GetWindowRect).
+  // Qual delas é a que aparece na transmissão depende da versão do Windows/Chromium; o app confere pelo formato do quadro capturado.
+  candidatosJanela(hwnd) {
     const a = carregar();
     if (!a || !a.IsWindow(hwnd) || a.IsIconic(hwnd)) return null;
-    // O que aparece na transmissão é a área VISÍVEL da janela (sem as bordas invisíveis/sombra que o GetWindowRect inclui, ~8 px).
-    // Usar o retângulo visível faz o mouse de quem controla cair exatamente onde o controlador aponta.
-    let r = {};
-    let ok = false;
-    if (a.DwmGetWindowAttribute) { try { ok = a.DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, r, 16) === 0; } catch { ok = false; } }
-    if (!ok) { r = {}; if (!a.GetWindowRect(hwnd, r)) return null; }
-    const w = r.right - r.left, h = r.bottom - r.top;
-    return w > 0 && h > 0 ? { x: r.left, y: r.top, w, h } : null;
+    const rect = r => { const w = r.right - r.left, h = r.bottom - r.top; return w > 0 && h > 0 ? { x: r.left, y: r.top, w, h } : null; };
+    let visivel = null, total = null;
+    if (a.DwmGetWindowAttribute) { try { const r = {}; if (a.DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, r, 16) === 0) visivel = rect(r); } catch {} }
+    try { const r = {}; if (a.GetWindowRect(hwnd, r)) total = rect(r); } catch {}
+    return visivel || total ? { visivel, total } : null;
+  },
+  limitesJanela(hwnd) {
+    const c = module.exports.candidatosJanela(hwnd);
+    return c ? (c.visivel || c.total) : null;
   },
   emFoco(hwnd) { const a = carregar(); return !!a && a.GetForegroundWindow() === hwnd; },
   focar(hwnd) { const a = carregar(); if (!a) return; if (a.IsIconic(hwnd)) a.ShowWindow(hwnd, 9); a.SetForegroundWindow(hwnd); }
