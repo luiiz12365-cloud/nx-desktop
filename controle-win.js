@@ -22,6 +22,8 @@ function carregar() {
       GetSystemMetrics: user32.func('int GetSystemMetrics(int nIndex)'),
       GetCursorPos: user32.func('bool GetCursorPos(_Out_ POINT *lpPoint)'),
       GetWindowRect: user32.func('bool GetWindowRect(intptr_t hWnd, _Out_ RECT *lpRect)'),
+      GetClientRect: user32.func('bool GetClientRect(intptr_t hWnd, _Out_ RECT *lpRect)'),
+      ClientToScreen: user32.func('bool ClientToScreen(intptr_t hWnd, _Inout_ POINT *lpPoint)'),
       IsIconic: user32.func('bool IsIconic(intptr_t hWnd)'),
       DwmGetWindowAttribute: dwm ? dwm.func('int DwmGetWindowAttribute(intptr_t hwnd, uint32 dwAttribute, _Out_ RECT *pvAttribute, uint32 cbAttribute)') : null,
       IsWindow: user32.func('bool IsWindow(intptr_t hWnd)'),
@@ -77,7 +79,7 @@ module.exports = {
   tecla(scan, estendida, baixo) {
     enviar({ type: 1, u: { ki: { wVk: 0, wScan: scan, dwFlags: 0x8 | (baixo ? 0 : 0x2) | (estendida ? 0x1 : 0), time: 0, dwExtraInfo: 0 } } });
   },
-  // As duas áreas possíveis da janela: visivel (sem a sombra/bordas invisíveis) e total (GetWindowRect).
+  // As áreas possíveis da janela: visivel (sem a sombra/bordas invisíveis), total (GetWindowRect) e cliente (só o conteúdo).
   // Qual delas é a que aparece na transmissão depende da versão do Windows/Chromium; o app confere pelo formato do quadro capturado.
   candidatosJanela(hwnd) {
     const a = carregar();
@@ -86,7 +88,13 @@ module.exports = {
     let visivel = null, total = null;
     if (a.DwmGetWindowAttribute) { try { const r = {}; if (a.DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, r, 16) === 0) visivel = rect(r); } catch {} }
     try { const r = {}; if (a.GetWindowRect(hwnd, r)) total = rect(r); } catch {}
-    return visivel || total ? { visivel, total } : null;
+    // cliente: só a área de dentro da janela (sem barra de título nem bordas); alguns capturadores mostram só isso
+    let cliente = null;
+    try {
+      const r = {}, p = { x: 0, y: 0 };
+      if (a.GetClientRect(hwnd, r) && a.ClientToScreen(hwnd, p)) { const w = r.right - r.left, h = r.bottom - r.top; if (w > 0 && h > 0) cliente = { x: p.x, y: p.y, w, h }; }
+    } catch {}
+    return visivel || total ? { visivel, total, cliente } : null;
   },
   limitesJanela(hwnd) {
     const c = module.exports.candidatosJanela(hwnd);
