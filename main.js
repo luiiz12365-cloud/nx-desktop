@@ -94,7 +94,16 @@ const ptt = pttGlobal({ doSite, registrar });
 const controle = controleInput({
   ipcMain, dialog, screen, BrowserWindow, doSite, registrar,
   injetor: require('./controle-win'), gancho: require('./gancho'),
-  obterFonte: () => fonteAtual, obterJanela: () => janela
+  obterFonte: () => fonteAtual, obterJanela: () => janela,
+  // tamanho do quadro que realmente está sendo capturado da fonte (a miniatura vem do mesmo capturador da transmissão)
+  medirFonte: async fonte => {
+    const tipo = String(fonte.id).startsWith('window:') ? 'window' : 'screen';
+    const lista = await desktopCapturer.getSources({ types: [tipo], thumbnailSize: { width: 2560, height: 2560 } });
+    const f = lista.find(x => x.id === fonte.id);
+    if (!f || !f.thumbnail || f.thumbnail.isEmpty()) return null;
+    const t = f.thumbnail.getSize();
+    return t.width > 0 && t.height > 0 ? { w: t.width, h: t.height } : null;
+  }
 });
 // Discord Rich Presence: só mostra o que o site informa; se o Discord estiver fechado, não muda nada no NX+
 const discord = criarPresenca({ registrar });
