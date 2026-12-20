@@ -103,6 +103,23 @@ const controle = controleInput({
     if (!f || !f.thumbnail || f.thumbnail.isEmpty()) return null;
     const t = f.thumbnail.getSize();
     return t.width > 0 && t.height > 0 ? { w: t.width, h: t.height } : null;
+  },
+  // imagens do monitor e da janela transmitida (BGRA) para o app descobrir onde o quadro da janela está na tela
+  lerQuadros: async (fonte, pedido) => {
+    const ler = (tipo, tam) => desktopCapturer.getSources({ types: [tipo], thumbnailSize: tam });
+    const [telas, janelas] = await Promise.all([
+      ler('screen', { width: pedido.tela.w, height: pedido.tela.h }),
+      ler('window', { width: pedido.janela.w, height: pedido.janela.h })
+    ]);
+    const t = telas.find(x => String(x.display_id) === pedido.displayId) || (telas.length === 1 ? telas[0] : null);
+    const j = janelas.find(x => x.id === fonte.id);
+    const img = i => {
+      if (!i || !i.thumbnail || i.thumbnail.isEmpty()) return null;
+      const s = i.thumbnail.getSize();
+      return { w: s.width, h: s.height, data: i.thumbnail.toBitmap() };
+    };
+    const tela = img(t), janela = img(j);
+    return tela && janela ? { tela, janela } : null;
   }
 });
 // Discord Rich Presence: só mostra o que o site informa; se o Discord estiver fechado, não muda nada no NX+
