@@ -9,6 +9,7 @@ function carregar() {
   try {
     const koffi = require('koffi');
     const user32 = koffi.load('user32.dll');
+    let dwm = null; try { dwm = koffi.load('dwmapi.dll'); } catch {}
     const MOUSEINPUT = koffi.struct('MOUSEINPUT', { dx: 'long', dy: 'long', mouseData: 'uint32', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr_t' });
     const KEYBDINPUT = koffi.struct('KEYBDINPUT', { wVk: 'uint16', wScan: 'uint16', dwFlags: 'uint32', time: 'uint32', dwExtraInfo: 'uintptr_t' });
     const INPUT_U = koffi.union('INPUT_U', { mi: MOUSEINPUT, ki: KEYBDINPUT });
@@ -20,6 +21,7 @@ function carregar() {
       GetSystemMetrics: user32.func('int GetSystemMetrics(int nIndex)'),
       GetWindowRect: user32.func('bool GetWindowRect(intptr_t hWnd, _Out_ RECT *lpRect)'),
       IsIconic: user32.func('bool IsIconic(intptr_t hWnd)'),
+      DwmGetWindowAttribute: dwm ? dwm.func('int DwmGetWindowAttribute(intptr_t hwnd, uint32 dwAttribute, _Out_ RECT *pvAttribute, uint32 cbAttribute)') : null,
       IsWindow: user32.func('bool IsWindow(intptr_t hWnd)'),
       GetForegroundWindow: user32.func('intptr_t GetForegroundWindow()'),
       SetForegroundWindow: user32.func('bool SetForegroundWindow(intptr_t hWnd)'),
@@ -68,8 +70,12 @@ module.exports = {
   limitesJanela(hwnd) {
     const a = carregar();
     if (!a || !a.IsWindow(hwnd) || a.IsIconic(hwnd)) return null;
-    const r = {};
-    if (!a.GetWindowRect(hwnd, r)) return null;
+    // O que aparece na transmissão é a área VISÍVEL da janela (sem as bordas invisíveis/sombra que o GetWindowRect inclui, ~8 px).
+    // Usar o retângulo visível faz o mouse de quem controla cair exatamente onde o controlador aponta.
+    let r = {};
+    let ok = false;
+    if (a.DwmGetWindowAttribute) { try { ok = a.DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, r, 16) === 0; } catch { ok = false; } }
+    if (!ok) { r = {}; if (!a.GetWindowRect(hwnd, r)) return null; }
     const w = r.right - r.left, h = r.bottom - r.top;
     return w > 0 && h > 0 ? { x: r.left, y: r.top, w, h } : null;
   },
