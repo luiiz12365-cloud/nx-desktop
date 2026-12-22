@@ -3,12 +3,18 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#111114;color:#f4f4f5;font:14px 'Plus Jakarta Sans','Segoe UI',sans-serif;height:100vh;display:flex;flex-direction:column;border:1px solid #2a2a30;user-select:none}
+body{background:rgba(0,0,0,.6);color:#f4f4f5;font:14px 'Plus Jakarta Sans','Segoe UI',sans-serif;height:100vh;display:grid;place-items:center;overflow:hidden;user-select:none}
+#caixa{width:min(760px,calc(100vw - 32px));height:min(580px,calc(100vh - 32px));display:flex;flex-direction:column;background:#111114;border:1px solid #2a2a30;border-radius:12px;overflow:hidden}
+[hidden]{display:none!important}
+.abas{display:flex;gap:8px;padding:14px 22px 0}
+.abas button{height:34px;padding:0 16px;border-radius:10px;font:600 13px 'Segoe UI',sans-serif;cursor:pointer;color:#8c8c95;background:#151518;border:1px solid #2a2a30}
+.abas button:hover{color:#f4f4f5}
+.abas button.on{color:#fff;background:#e50914;border-color:#e50914}
+.vazio{color:#8c8c95}
 header{padding:18px 22px;border-bottom:1px solid #1d1d21}
 h1{font-size:19px;letter-spacing:-.02em}
 header p,.som small{color:#8c8c95;font-size:13px}
-main{flex:1;overflow:auto;padding:4px 22px 18px}
-h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8c8c95;margin:16px 0 10px}
+main{flex:1;overflow:auto;padding:14px 22px 18px}
 .grade{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .item{background:#151518;border:2px solid #2a2a30;border-radius:12px;padding:8px;color:inherit;font:inherit;cursor:pointer;min-width:0;text-align:left}
 .item:hover{border-color:#4a4b52}
@@ -42,14 +48,17 @@ footer #ok:disabled{opacity:.5;cursor:not-allowed}
 ::-webkit-scrollbar{width:8px}
 ::-webkit-scrollbar-thumb{background:#4a4b52;border-radius:8px}
 </style></head><body>
+<div id="caixa">
 <header><h1>Escolha o que transmitir</h1><p>Quem assistir vai ver o que você escolher.</p></header>
-<main><p id="espera" style="color:#8c8c95;padding-top:18px">Procurando telas e janelas…</p><section id="st" hidden><h2>Telas</h2><div class="grade" id="telas"></div></section>
-<section id="sj" hidden><h2>Janelas</h2><div class="grade" id="janelas"></div></section></main>
+<nav class="abas" id="abas" hidden><button type="button" id="at" class="on">Telas</button><button type="button" id="aj">Janelas</button></nav>
+<main><p id="espera" class="vazio">Procurando telas e janelas…</p><section id="st" hidden><div class="grade" id="telas"></div></section>
+<section id="sj" hidden><div class="grade" id="janelas"></div></section><p id="vazio" class="vazio" hidden></p></main>
 <footer><label class="som" id="som"><input type="checkbox" id="chk" checked>
 <span class="ic"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><g class="w"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g><path class="x" d="M22 9l-6 6M16 9l6 6"/></svg></span>
 <span class="tx"><b id="tit">Compartilhar o som do computador</b><small id="dica">Quem assiste ouve o que está tocando.</small></span>
 <span class="sw"><i></i></span></label>
 <span id="esp" style="flex:1" hidden></span><button id="no">Cancelar</button><button id="ok" disabled>Compartilhar</button></footer>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 let escolhido = null, temSom = false;
@@ -61,6 +70,22 @@ const rotulo = () => {
     : ehTela ? 'Quem assiste ouve o que está tocando.' : 'Só o som dela vai para a live. O resto fica de fora.';
 };
 $('chk').onchange = rotulo;
+let aba = 'screen';
+function mostrarAba() {
+  const tela = aba === 'screen';
+  $('st').hidden = !tela; $('sj').hidden = tela;
+  $('at').classList.toggle('on', tela); $('aj').classList.toggle('on', !tela);
+  $('vazio').hidden = !!$(tela ? 'telas' : 'janelas').children.length;
+  $('vazio').textContent = tela ? 'Nenhuma tela encontrada.' : 'Nenhuma janela aberta.';
+}
+function trocarAba(nova) {
+  if (nova === aba) return;
+  aba = nova; escolhido = null; $('ok').disabled = true;   // nada escondido fica selecionado
+  document.querySelectorAll('.item').forEach(x => x.classList.remove('sel'));
+  ehTela = aba === 'screen'; rotulo(); mostrarAba();
+}
+$('at').onclick = () => trocarAba('screen');
+$('aj').onclick = () => trocarAba('window');
 $('no').onclick = () => seletor.responder(null);
 $('ok').onclick = enviar;
 addEventListener('keydown', e => { if (e.key === 'Escape') seletor.responder(null); });
@@ -91,8 +116,9 @@ function desenhar(d) {
     const t = b.querySelector('.nome span'); if (t.textContent !== f.nome) { t.textContent = f.nome; b.title = f.nome; }
   }
   $('espera').hidden = true;
-  $('sj').hidden = !$('janelas').children.length;
-  $('st').hidden = !$('telas').children.length;
+  if (d.tipo && aba !== d.tipo) { aba = d.tipo; ehTela = aba === 'screen'; rotulo(); }
+  $('abas').hidden = !!d.tipo;   // já escolheu no site: mostra só aquele tipo
+  mostrarAba();
 }
 seletor.dados().then(desenhar);
 setInterval(() => seletor.dados(true).then(desenhar).catch(() => {}), 2500);
