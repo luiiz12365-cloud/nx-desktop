@@ -15,7 +15,6 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 const SITE = 'https://nx-site-psi.vercel.app';
 let janela;
-let cancelouEm = 0;
 let seletorAberto = false;
 let tipoPedido = null;    // o site pede só telas ('screen') ou só janelas ('window'); sem pedido, mostra as duas abas
 
@@ -153,9 +152,8 @@ function vigiarJanela(fonte) {
 
 async function escolherTela(request, callback) {
   const tipo = tipoPedido; tipoPedido = null;   // vale só para este pedido
-  const negar = () => { cancelouEm = Date.now(); try { callback({}); } catch {} };
-  // o site tenta de novo quando falha; não reabre a pergunta logo após cancelar
-  if (Date.now() - cancelouEm < 2000) return negar();
+  // cancelou e clicou de novo: abre na hora (o site não repete o pedido sozinho no app)
+  const negar = () => { try { callback({}); } catch {} };
   if (new URL(request.securityOrigin).origin !== SITE) return negar();
 
   if (seletorAberto) return negar();
