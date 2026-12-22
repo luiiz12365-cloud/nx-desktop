@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -17,6 +17,7 @@ const SITE = 'https://nx-site-psi.vercel.app';
 let janela;
 let cancelouEm = 0;
 let seletorAberto = false;
+let tipoPedido = null;    // o site pede só telas ('screen') ou só janelas ('window'); sem pedido, mostra as duas abas
 
 // ---------- som só da janela escolhida (Windows 11) ----------
 // Os dois programinhas ficam na pasta "loopback", ao lado do app.asar (dentro de resources).
@@ -128,6 +129,7 @@ ipcMain.on('nx:discord', (e, dados) => { if (doSite(e)) discord.atualizar(dados)
 // a live acabou: o controle não pode sobreviver a ela
 ipcMain.on('nx:controle-fim-live', e => { if (!doSite(e)) return; fonteAtual = null; controle.parar('live-encerrada'); });
 ipcMain.handle('nx:titulo-janela', e => doSite(e) ? tituloJanela : null);
+ipcMain.on('nx:tipo-fonte', (e, t) => { if (doSite(e)) tipoPedido = t === 'screen' || t === 'window' ? t : null; });
 ipcMain.on('nx:som-parar', e => { if (doSite(e)) pararSom(); });
 
 // vigia a janela que está sendo transmitida: se ela some da lista do Windows (fechou/travou), avisa o site para parar a transmissão
@@ -150,6 +152,7 @@ function vigiarJanela(fonte) {
 }
 
 async function escolherTela(request, callback) {
+  const tipo = tipoPedido; tipoPedido = null;   // vale só para este pedido
   const negar = () => { cancelouEm = Date.now(); try { callback({}); } catch {} };
   // o site tenta de novo quando falha; não reabre a pergunta logo após cancelar
   if (Date.now() - cancelouEm < 2000) return negar();
@@ -159,10 +162,10 @@ async function escolherTela(request, callback) {
   seletorAberto = true;
   try {
     // a janela abre na hora; as miniaturas chegam depois
-    const buscar = () => desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 240, height: 135 } });
+    const buscar = () => desktopCapturer.getSources({ types: tipo ? [tipo] : ['screen', 'window'], thumbnailSize: { width: 240, height: 135 } });
     const ref = { lista: buscar() };   // o seletor atualiza essa lista sozinho (janelas abertas depois aparecem)
     ref.lista.catch(() => {});
-    const escolha = await abrirSeletor(ref, buscar, request.audioRequested && process.platform === 'win32');
+    const escolha = await abrirSeletor(ref, buscar, request.audioRequested && process.platform === 'win32', tipo);
     const fonte = escolha && (await ref.lista).find(f => f.id === escolha.id);
     if (!fonte) return negar();
     const resposta = { video: fonte };
@@ -182,35 +185,55 @@ async function escolherTela(request, callback) {
   }
 }
 
-function abrirSeletor(ref, buscar, temSom) {
+// O seletor é desenhado DENTRO da janela do NX+ (não é outra janela): assim a tela cheia (F11 ou do site)
+// continua como está e a barra de tarefas do Windows não aparece.
+function abrirSeletor(ref, buscar, temSom, tipo) {
   return new Promise(resolve => {
-    const win = new BrowserWindow({
-      parent: janela, modal: true, width: 760, height: 580, frame: false, resizable: false,
-      show: false, backgroundColor: '#111114',
-      webPreferences: { preload: __dirname + '/preload.js' }
-    });
-    let resultado = null;
-    const responder = (e, r) => {
-      if (e.sender !== win.webContents) return;
-      resultado = r; win.close();
+    const pai = janela;
+    if (!pai || pai.isDestroyed()) return resolve(null);
+    const view = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    const web = view.webContents;
+    view.setBackgroundColor('#00000000');
+    const ajustar = () => { const b = pai.contentView.getBounds(); view.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); };
+    let acabou = false;
+    const fechar = resultado => {
+      if (acabou) return;
+      acabou = true;
+      ipcMain.removeListener('seletor:resposta', responder);
+      ipcMain.removeHandler('seletor:dados');
+      if (!pai.isDestroyed()) {
+        pai.removeListener('resize', ajustar);
+        pai.removeListener('closed', cancelar);
+        pai.webContents.removeListener('did-navigate', cancelar);
+        pai.webContents.removeListener('render-process-gone', cancelar);
+        pai.contentView.removeChildView(view);
+        pai.webContents.focus();
+      }
+      if (!web.isDestroyed()) web.close();
+      resolve(resultado);
     };
+    const cancelar = () => fechar(null);
+    const responder = (e, r) => { if (e.sender === web) fechar(r); };
     ipcMain.on('seletor:resposta', responder);
     ipcMain.handle('seletor:dados', async (e, refrescar) => {
       if (refrescar) { const nova = buscar(); try { await nova; ref.lista = nova; } catch {} }   // se falhar, fica com a lista anterior
       return {
-      temSom,
-      fontes: (await ref.lista).map(f => ({
-        id: f.id, nome: f.name, tela: f.id.startsWith('screen:'),
-        miniatura: f.thumbnail.toDataURL()
-      }))
-    }; });
-    win.on('closed', () => {
-      ipcMain.removeListener('seletor:resposta', responder);
-      ipcMain.removeHandler('seletor:dados');
-      resolve(resultado);
+        temSom,
+        tipo,
+        fontes: (await ref.lista).map(f => ({
+          id: f.id, nome: f.name, tela: f.id.startsWith('screen:'),
+          miniatura: f.thumbnail.toDataURL()
+        }))
+      };
     });
-    win.once('ready-to-show', () => win.show());
-    win.loadFile(__dirname + '/seletor.html');
+    pai.on('resize', ajustar);
+    pai.once('closed', cancelar);
+    pai.webContents.once('did-navigate', cancelar);
+    pai.webContents.once('render-process-gone', cancelar);
+    web.once('render-process-gone', cancelar);
+    ajustar();
+    pai.contentView.addChildView(view);
+    web.loadFile(path.join(__dirname, 'seletor.html')).then(() => { if (!acabou) web.focus(); }).catch(cancelar);
   });
 }
 
