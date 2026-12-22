@@ -8,6 +8,7 @@ ipcRenderer.on('nx:som', (e, dados) => { if (ouvinte) ouvinte(dados); });
 ipcRenderer.on('nx:controle-fim', (e, r) => { if (ouvinteControleFim) ouvinteControleFim(r); });
 contextBridge.exposeInMainWorld('nxDesktop', {
   tituloJanela: () => ipcRenderer.invoke('nx:titulo-janela'),
+  tipoDeFonte: tipo => ipcRenderer.send('nx:tipo-fonte', tipo),   // 'screen' ou 'window': o seletor mostra só esse tipo
   somDaJanela: () => ipcRenderer.invoke('nx:som-janela'),
   aoReceberSom: fn => { ouvinte = fn; },
   pararSom: () => ipcRenderer.send('nx:som-parar'),
