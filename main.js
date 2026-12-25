@@ -11,7 +11,18 @@ const { criarPresenca } = require('./discord-presence');
 // Sem isso o Chromium trata a janela coberta como oculta e baixa a prioridade dela.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// UseEcoQoSForBackgroundProcess: no Windows 11 o NX+ atrás de um jogo ia para o "modo de eficiência" e a voz atrasava
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess');
+
+// voz em dia mesmo com um jogo pesado na frente: os processos do NX+ ficam um pouco acima do normal (só no Windows)
+function manterPrioridade() {
+  if (process.platform !== 'win32') return;
+  const os = require('os'), alta = os.constants.priority.PRIORITY_ABOVE_NORMAL;
+  for (const p of app.getAppMetrics()) {
+    try { if (os.getPriority(p.pid) > alta) os.setPriority(p.pid, alta); } catch {}   // processo que o Windows não deixa mudar: segue como está
+  }
+}
+app.whenReady().then(() => { manterPrioridade(); setInterval(manterPrioridade, 5000); });   // o Chromium cria processos novos ao longo do uso
 
 const SITE = 'https://nx-site-psi.vercel.app';
 let janela;
