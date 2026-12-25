@@ -271,11 +271,12 @@ async function iniciar() {
     escolherTela(req, cb).catch(e => { registrar('tela: ' + e.message); try { cb({}); } catch {} });
   });
   janela = new BrowserWindow({
-    width: 1280, height: 720, autoHideMenuBar: true,
+    width: 1280, height: 720, autoHideMenuBar: false,
     backgroundColor: '#0a0a0c', icon: __dirname + '/icon.png',
     // sem "economia" em segundo plano: a voz precisa responder na hora com o NX+ minimizado
     webPreferences: { preload: path.join(__dirname, 'preload-site.js'), backgroundThrottling: false }
   });
+  janela.setMenuBarVisibility(false);   // sem a barra File/Edit/View/Window (nem com Alt); F11, Ctrl+R e zoom continuam
   janela.webContents.on('did-navigate', pararSom);
   janela.webContents.on('did-navigate', ptt.parar);
   janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); discord.atualizar(null); });
