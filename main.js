@@ -279,17 +279,31 @@ function procurarAtualizacao() {
   if (app.isPackaged && !baixando) autoUpdater.checkForUpdates().catch(() => {});
 }
 
+// botões da barra de título (minimizar, maximizar, fechar)
+const estadoJanela = () => ({ max: janela.isMaximized(), cheia: janela.isFullScreen() });
+const daJanela = e => janela && !janela.isDestroyed() && e.sender === janela.webContents;
+ipcMain.handle('nx:janela-estado', e => (daJanela(e) ? estadoJanela() : null));
+ipcMain.on('nx:janela', (e, acao) => {
+  if (!daJanela(e)) return;
+  if (acao === 'minimizar') janela.minimize();
+  else if (acao === 'maximizar') janela.isMaximized() ? janela.unmaximize() : janela.maximize();
+  else if (acao === 'fechar') janela.close();
+});
+
 async function iniciar() {
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     escolherTela(req, cb).catch(e => { registrar('tela: ' + e.message); try { cb({}); } catch {} });
   });
   janela = new BrowserWindow({
-    width: 1280, height: 720, autoHideMenuBar: false,
+    width: 1280, height: 720, autoHideMenuBar: false, frame: false,
     backgroundColor: '#0a0a0c', icon: __dirname + '/icon.png',
     // sem "economia" em segundo plano: a voz precisa responder na hora com o NX+ minimizado
     webPreferences: { preload: path.join(__dirname, 'preload-site.js'), backgroundThrottling: false }
   });
   janela.setMenuBarVisibility(false);   // sem a barra File/Edit/View/Window (nem com Alt); F11, Ctrl+R e zoom continuam
+  // barra de título própria: avisa a página quando maximiza ou entra em tela cheia
+  for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen'])
+    janela.on(ev, () => { if (!janela.isDestroyed()) janela.webContents.send('nx:janela-estado', estadoJanela()); });
   janela.webContents.on('did-navigate', pararSom);
   janela.webContents.on('did-navigate', ptt.parar);
   janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); discord.atualizar(null); });
