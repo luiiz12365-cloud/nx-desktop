@@ -286,6 +286,7 @@ ipcMain.handle('nx:janela-estado', e => (daJanela(e) ? estadoJanela() : null));
 ipcMain.on('nx:janela', (e, acao) => {
   if (!daJanela(e)) return;
   if (acao === 'minimizar') janela.minimize();
+  else if (acao === 'maximizar' && janela.isFullScreen()) janela.setFullScreen(false);   // sai do F11
   else if (acao === 'maximizar') janela.isMaximized() ? janela.unmaximize() : janela.maximize();
   else if (acao === 'fechar') janela.close();
 });
