@@ -256,13 +256,14 @@ function registrar(texto) {
 }
 
 // ---------- atualização do programa (GitHub Releases) ----------
-let temAtualizacao = false, baixando = false;
-autoUpdater.autoDownload = false; // só baixa quando a pessoa clicar em "Atualizar agora"
+let temAtualizacao = false, baixando = false, baixada = false;
+autoUpdater.autoDownload = true;          // baixa sozinho, em segundo plano
+autoUpdater.autoInstallOnAppQuit = true;  // instala sozinho quando o app é fechado (não derruba live)
 
 const avisarSite = (canal, dado) => { if (janela && !janela.isDestroyed()) janela.webContents.send(canal, dado); };
 autoUpdater.on('update-available', () => { temAtualizacao = true; avisarSite('nx:atualizacao'); });
 autoUpdater.on('download-progress', p => avisarSite('nx:atualizacao-progresso', Math.round(p.percent)));
-autoUpdater.on('update-downloaded', () => autoUpdater.quitAndInstall(true, true));
+autoUpdater.on('update-downloaded', () => { baixada = true; if (baixando) autoUpdater.quitAndInstall(true, true); });
 autoUpdater.on('error', e => {
   registrar('atualização: ' + e.message);
   if (baixando) { baixando = false; avisarSite('nx:atualizacao-erro'); }
@@ -271,7 +272,8 @@ ipcMain.handle('nx:tem-atualizacao', () => temAtualizacao);
 ipcMain.on('nx:atualizar', e => {
   if (!doSite(e) || !temAtualizacao || baixando) return;
   baixando = true;
-  autoUpdater.downloadUpdate().catch(() => {});
+  if (baixada) autoUpdater.quitAndInstall(true, true);
+  else autoUpdater.downloadUpdate().catch(() => {});
 });
 function procurarAtualizacao() {
   if (app.isPackaged && !baixando) autoUpdater.checkForUpdates().catch(() => {});
