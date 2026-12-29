@@ -69,11 +69,18 @@ function mostrarBotao() {
   document.documentElement.append(el('style', { textContent: CSS }));
   const btn = el('button', { id: 'nxu-btn', title: 'Atualização disponível', onclick: abrirCard });
   btn.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-  // preso no canto da janela em qualquer tamanho: estilo no próprio botão, fora do fluxo da página
-  btn.style.cssText = ['position:fixed', 'left:24px', 'bottom:24px', 'top:auto', 'right:auto', 'margin:0', 'z-index:2147483000',
-    'width:52px', 'height:52px', 'display:grid', 'place-items:center', 'padding:0', 'border-radius:12px', 'cursor:pointer',
-    'color:#3ddc21', 'border:2px solid #3ddc21', 'background:var(--modal-bg,#0a0a0c)'].map(r => r + ' !important').join(';');
   document.documentElement.append(btn);
+  encaixarAtualizar();
+}
+
+// o botão fica na barra de título, ao lado do minimizar: não cobre nada da página
+function encaixarAtualizar() {
+  const btn = document.getElementById('nxu-btn'), min = document.getElementById('nx-min');
+  if (!btn || !min) return;
+  btn.style.cssText = 'position:static;width:40px;height:100%;border:0;border-radius:0;color:#3ddc21;background:none';
+  btn.firstElementChild.setAttribute('width', '18');
+  btn.firstElementChild.setAttribute('height', '18');
+  min.before(btn);
 }
 
 ipcRenderer.on('nx:atualizacao-progresso', (e, n) => { if (texto) texto.textContent = 'Baixando a atualização… ' + n + '%'; });
@@ -93,6 +100,7 @@ const BARRA_CSS = `
 #nx-barra button{width:46px;height:100%;border:0;padding:0;margin:0;background:none;color:inherit;display:grid;place-items:center;cursor:default}
 #nx-barra button:hover{background:#ffffff14;color:#fff}
 #nx-barra button.x:hover{background:#e50914}
+#nx-barra #nxu-btn{cursor:pointer;color:#3ddc21}
 body{padding-top:32px!important}
 .hdr{top:32px!important}
 main{min-height:calc(100vh - 104px)!important}
@@ -124,6 +132,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   document.documentElement.append(el('style', { textContent: BARRA_CSS }),
     el('div', { id: 'nx-barra' }, el('span', { textContent: 'NX+' }),
       el('div', {}, botao('nx-min', 'Minimizar', 'M0 5.5h10', 'minimizar'), botao('nx-max', 'Maximizar', 'M.5 .5h9v9h-9z', 'maximizar'), fechar)));
+  encaixarAtualizar();
   document.addEventListener('fullscreenchange', pintarBarra);
   const s = await ipcRenderer.invoke('nx:janela-estado');
   if (s) { janelaCheia = s.cheia; janelaMax = s.max; }
