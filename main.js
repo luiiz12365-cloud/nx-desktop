@@ -293,13 +293,22 @@ ipcMain.on('nx:janela', (e, acao) => {
 
 // ---------- janelinha de carregamento (aparece sozinha enquanto o site abre escondido) ----------
 let carregando = null;
+const TEMPO_CARREGAMENTO = 5000;   // quanto a janelinha fica na tela
+const TEMPO_TRANSICAO = 600;       // duração do app aparecendo
+let carregandoDesde = 0;
+const tempoNaTela = () => Date.now() - carregandoDesde;
 
 function abrirCarregamento() {
+  carregandoDesde = Date.now();
   carregando = new BrowserWindow({
     width: 248, height: 308, frame: false, transparent: true, resizable: false,
     maximizable: false, fullscreenable: false, center: true, show: false, icon: __dirname + '/icon.png'
   });
-  carregando.once('ready-to-show', () => { if (carregando) carregando.show(); });
+  carregando.once('ready-to-show', () => {
+    if (!carregando) return;
+    carregandoDesde = Date.now();   // os 5 s contam a partir de quando ela aparece
+    carregando.show();
+  });
   carregando.on('closed', () => { carregando = null; mostrarJanela(); });
   carregando.loadFile(path.join(__dirname, 'carregamento.html')).catch(e => registrar('carregamento: ' + e.message));
 }
@@ -308,22 +317,36 @@ let mostrada = false;
 function mostrarJanela() {
   if (mostrada || !janela || janela.isDestroyed()) return;
   mostrada = true;
+  janela.setOpacity(0);
   janela.show();
   janela.focus();
   if (carregando) carregando.destroy();
+  aparecerSuave();
 }
 
-// só troca a janelinha pelo app quando o site já desenhou a tela (no mínimo 1,2 s; no máximo 12 s)
-function esperarSite() {
+// o app surge aos poucos e desacelera no final
+function aparecerSuave() {
   const inicio = Date.now();
+  const passo = () => {
+    if (!janela || janela.isDestroyed()) return;
+    const p = Math.min((Date.now() - inicio) / TEMPO_TRANSICAO, 1);
+    janela.setOpacity(p * (2 - p));
+    if (p < 1) setTimeout(passo, 16);
+  };
+  passo();
+}
+
+// troca a janelinha pelo app aos 5 s; só passa disso se o site ainda não desenhou a tela (no máximo 12 s)
+function esperarSite() {
   const olhar = async () => {
     if (mostrada || !janela || janela.isDestroyed()) return;
     const pronto = await janela.webContents.executeJavaScript(
       "(() => { const app = document.getElementById('app'); return !!(app && app.firstElementChild && !app.querySelector(':scope > .skeleton')); })()"
     ).catch(() => false);
-    const passou = Date.now() - inicio;
-    if (passou >= 12000 || (pronto && passou >= 1200)) return mostrarJanela();
-    setTimeout(olhar, 150);
+    const passou = tempoNaTela();
+    if (passou >= 12000 || (pronto && passou >= TEMPO_CARREGAMENTO)) return mostrarJanela();
+    const falta = TEMPO_CARREGAMENTO - passou;
+    setTimeout(olhar, falta > 0 ? Math.min(150, falta) : 150);
   };
   olhar();
 }
@@ -369,7 +392,7 @@ async function iniciar() {
     if (!principal || codigo === -3) return;
     registrar('falha ao carregar: ' + motivo);
     janela.loadURL(aviso('Não consegui abrir o NX+.<br>Confira a internet.<br><br><a style="color:#e50914" href="' + SITE + '">Tentar de novo</a>'));
-    mostrarJanela();
+    setTimeout(mostrarJanela, Math.max(0, TEMPO_CARREGAMENTO - tempoNaTela()));
   });
   // apaga só o site guardado (o login continua salvo), sem travar a abertura
   await Promise.race([
