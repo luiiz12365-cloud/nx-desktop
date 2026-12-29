@@ -77,7 +77,7 @@ function mostrarBotao() {
 function encaixarAtualizar() {
   const btn = document.getElementById('nxu-btn'), min = document.getElementById('nx-min');
   if (!btn || !min) return;
-  btn.style.cssText = 'position:static;width:38px;height:32px;border:0;border-radius:8px;color:#3ddc21;background:none';
+  btn.style.cssText = 'position:static;width:46px;height:32px;border:0;border-radius:0;color:#3ddc21;background:none';
   btn.firstElementChild.setAttribute('width', '18');
   btn.firstElementChild.setAttribute('height', '18');
   min.before(btn);
@@ -93,8 +93,8 @@ window.addEventListener('DOMContentLoaded', async () => { if (await ipcRenderer.
 
 // ---------- botões da janela na mesma linha do menu do site (sem barra extra) ----------
 const BARRA_CSS = `
-#nx-barra{position:fixed;top:20px;right:12px;height:32px;z-index:2147483600;display:flex;gap:2px;color:#b5b5bd;-webkit-app-region:no-drag}
-#nx-barra button{width:38px;height:32px;border:0;border-radius:8px;padding:0;margin:0;background:none;color:inherit;display:grid;place-items:center;cursor:pointer}
+#nx-barra{position:fixed;top:0;right:0;height:32px;z-index:2147483600;display:flex;gap:2px;color:#b5b5bd;-webkit-app-region:no-drag}
+#nx-barra button{width:46px;height:32px;border:0;border-radius:0;padding:0;margin:0;background:none;color:inherit;display:grid;place-items:center;cursor:pointer}
 #nx-barra button:hover{background:#ffffff18;color:#fff}
 #nx-barra button.x:hover{background:#e50914}
 #nx-barra #nxu-btn{color:#3ddc21}
@@ -110,9 +110,9 @@ body:not(:has(.hdr)) #nx-arrasto{display:block}
 const traco = d => `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="${d}"/></svg>`;
 let janelaCheia = false, janelaMax = false;
 function pintarBarra() {
-  document.documentElement.classList.toggle('nx-cheia', janelaCheia || !!document.fullscreenElement);
+  document.documentElement.classList.toggle('nx-cheia', !!document.fullscreenElement);   // no F11 os botões continuam; só somem no vídeo em tela cheia
   const b = document.getElementById('nx-max');
-  if (b) { b.innerHTML = traco(janelaMax ? 'M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2' : 'M.5 .5h9v9h-9z'); b.title = janelaMax ? 'Restaurar' : 'Maximizar'; }
+  if (b) { const max = janelaMax || janelaCheia; b.innerHTML = traco(max ? 'M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2' : 'M.5 .5h9v9h-9z'); b.title = max ? 'Restaurar' : 'Maximizar'; }
 }
 ipcRenderer.on('nx:janela-estado', (e, s) => { janelaCheia = s.cheia; janelaMax = s.max; pintarBarra(); });
 window.addEventListener('DOMContentLoaded', async () => {
