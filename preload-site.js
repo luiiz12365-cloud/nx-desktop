@@ -73,11 +73,11 @@ function mostrarBotao() {
   encaixarAtualizar();
 }
 
-// o botão fica na barra de título, ao lado do minimizar: não cobre nada da página
+// o botão de atualizar fica ao lado do minimizar: não cobre nada da página
 function encaixarAtualizar() {
   const btn = document.getElementById('nxu-btn'), min = document.getElementById('nx-min');
   if (!btn || !min) return;
-  btn.style.cssText = 'position:static;width:40px;height:100%;border:0;border-radius:0;color:#3ddc21;background:none';
+  btn.style.cssText = 'position:static;width:38px;height:32px;border:0;border-radius:8px;color:#3ddc21;background:none';
   btn.firstElementChild.setAttribute('width', '18');
   btn.firstElementChild.setAttribute('height', '18');
   min.before(btn);
@@ -91,27 +91,21 @@ ipcRenderer.on('nx:atualizacao-erro', () => {
 ipcRenderer.on('nx:atualizacao', mostrarBotao);
 window.addEventListener('DOMContentLoaded', async () => { if (await ipcRenderer.invoke('nx:tem-atualizacao')) mostrarBotao(); });
 
-// ---------- barra de título própria (no lugar da barra do Windows) ----------
+// ---------- botões da janela na mesma linha do menu do site (sem barra extra) ----------
 const BARRA_CSS = `
-#nx-barra{position:fixed;top:0;left:0;right:0;height:32px;z-index:2147483600;display:flex;align-items:center;justify-content:space-between;
-  background:#0a0a0c;border-bottom:1px solid #ffffff14;color:#b5b5bd;font:700 12px 'Plus Jakarta Sans','Segoe UI',sans-serif;user-select:none;-webkit-app-region:drag}
-#nx-barra span{padding-left:12px;letter-spacing:.04em}
-#nx-barra div{display:flex;height:100%;-webkit-app-region:no-drag}
-#nx-barra button{width:46px;height:100%;border:0;padding:0;margin:0;background:none;color:inherit;display:grid;place-items:center;cursor:default}
-#nx-barra button:hover{background:#ffffff14;color:#fff}
+#nx-barra{position:fixed;top:20px;right:12px;height:32px;z-index:2147483600;display:flex;gap:2px;color:#b5b5bd;-webkit-app-region:no-drag}
+#nx-barra button{width:38px;height:32px;border:0;border-radius:8px;padding:0;margin:0;background:none;color:inherit;display:grid;place-items:center;cursor:pointer}
+#nx-barra button:hover{background:#ffffff18;color:#fff}
 #nx-barra button.x:hover{background:#e50914}
-#nx-barra #nxu-btn{cursor:pointer;color:#3ddc21}
-body{padding-top:32px!important}
-.hdr{top:32px!important}
-main{min-height:calc(100vh - 104px)!important}
-.auth{min-height:calc(100vh - 32px)!important}
-.set,.mdl{top:32px!important}
-.set-x{top:52px!important}
-.chat{top:128px!important}
-@media (min-width:1100px){.dc-membros{top:115px!important}}
-.nx-cheia #nx-barra{display:none}
-.nx-cheia body{padding-top:0!important}
-.nx-cheia .hdr,.nx-cheia .set,.nx-cheia .mdl{top:0!important}`;
+#nx-barra #nxu-btn{color:#3ddc21}
+/* o topo do site serve para arrastar a janela e guarda um espaço à direita para os botões */
+.hdr{-webkit-app-region:drag;padding-right:180px!important}
+.hdr a,.hdr button,.hdr input,.hdr [role=button],.hdr .av,.hdr .clk,.hdr .pop,.hdr .pop *,.mdl,.set,.rs-menu{-webkit-app-region:no-drag}
+#nx-arrasto{display:none;position:fixed;top:0;left:0;right:180px;height:24px;z-index:2147483599;-webkit-app-region:drag}
+body:not(:has(.hdr)) #nx-arrasto{display:block}
+.set-x{top:72px!important}
+.nx-cheia #nx-barra,.nx-cheia #nx-arrasto{display:none!important}
+.nx-cheia .hdr{padding-right:0!important}`;
 
 const traco = d => `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="${d}"/></svg>`;
 let janelaCheia = false, janelaMax = false;
@@ -130,8 +124,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   const fechar = botao('nx-fechar', 'Fechar', 'M.5 .5l9 9M9.5 .5l-9 9', 'fechar');
   fechar.className = 'x';
   document.documentElement.append(el('style', { textContent: BARRA_CSS }),
-    el('div', { id: 'nx-barra' }, el('span', { textContent: 'NX+' }),
-      el('div', {}, botao('nx-min', 'Minimizar', 'M0 5.5h10', 'minimizar'), botao('nx-max', 'Maximizar', 'M.5 .5h9v9h-9z', 'maximizar'), fechar)));
+    el('div', { id: 'nx-arrasto' }),
+    el('div', { id: 'nx-barra' }, botao('nx-min', 'Minimizar', 'M0 5.5h10', 'minimizar'), botao('nx-max', 'Maximizar', 'M.5 .5h9v9h-9z', 'maximizar'), fechar));
   encaixarAtualizar();
   document.addEventListener('fullscreenchange', pintarBarra);
   const s = await ipcRenderer.invoke('nx:janela-estado');
