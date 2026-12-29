@@ -291,11 +291,50 @@ ipcMain.on('nx:janela', (e, acao) => {
   else if (acao === 'fechar') janela.close();
 });
 
+// ---------- janelinha de carregamento (aparece sozinha enquanto o site abre escondido) ----------
+let carregando = null;
+
+function abrirCarregamento() {
+  carregando = new BrowserWindow({
+    width: 248, height: 308, frame: false, transparent: true, resizable: false,
+    maximizable: false, fullscreenable: false, center: true, show: false, icon: __dirname + '/icon.png'
+  });
+  carregando.once('ready-to-show', () => { if (carregando) carregando.show(); });
+  carregando.on('closed', () => { carregando = null; mostrarJanela(); });
+  carregando.loadFile(path.join(__dirname, 'carregamento.html')).catch(e => registrar('carregamento: ' + e.message));
+}
+
+let mostrada = false;
+function mostrarJanela() {
+  if (mostrada || !janela || janela.isDestroyed()) return;
+  mostrada = true;
+  janela.show();
+  janela.focus();
+  if (carregando) carregando.destroy();
+}
+
+// só troca a janelinha pelo app quando o site já desenhou a tela (no mínimo 1,2 s; no máximo 12 s)
+function esperarSite() {
+  const inicio = Date.now();
+  const olhar = async () => {
+    if (mostrada || !janela || janela.isDestroyed()) return;
+    const pronto = await janela.webContents.executeJavaScript(
+      "(() => { const app = document.getElementById('app'); return !!(app && app.firstElementChild && !app.querySelector(':scope > .skeleton')); })()"
+    ).catch(() => false);
+    const passou = Date.now() - inicio;
+    if (passou >= 12000 || (pronto && passou >= 1200)) return mostrarJanela();
+    setTimeout(olhar, 150);
+  };
+  olhar();
+}
+
 async function iniciar() {
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     escolherTela(req, cb).catch(e => { registrar('tela: ' + e.message); try { cb({}); } catch {} });
   });
+  abrirCarregamento();
   janela = new BrowserWindow({
+    show: false,
     width: 1280, height: 720, autoHideMenuBar: false, frame: false,
     backgroundColor: '#0a0a0c', icon: __dirname + '/icon.png',
     // sem "economia" em segundo plano: a voz precisa responder na hora com o NX+ minimizado
@@ -330,8 +369,8 @@ async function iniciar() {
     if (!principal || codigo === -3) return;
     registrar('falha ao carregar: ' + motivo);
     janela.loadURL(aviso('Não consegui abrir o NX+.<br>Confira a internet.<br><br><a style="color:#e50914" href="' + SITE + '">Tentar de novo</a>'));
+    mostrarJanela();
   });
-  await janela.loadURL(aviso('Abrindo o NX+…')).catch(() => {});
   // apaga só o site guardado (o login continua salvo), sem travar a abertura
   await Promise.race([
     Promise.all([
@@ -340,7 +379,8 @@ async function iniciar() {
     ]),
     new Promise(r => setTimeout(r, 3000))
   ]).catch(e => registrar('cache: ' + e.message));
-  janela.loadURL(SITE).catch(() => {});
+  janela.loadURL(SITE + '/?semAbertura').catch(() => {});   // o site não repete a tela de carregamento
+  esperarSite();
   procurarAtualizacao();
   setInterval(procurarAtualizacao, 30 * 60 * 1000);
 }
@@ -351,6 +391,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (!janela) return;
+    if (carregando) return carregando.focus();   // ainda abrindo
     if (janela.isMinimized()) janela.restore();
     janela.show();
     janela.focus();
