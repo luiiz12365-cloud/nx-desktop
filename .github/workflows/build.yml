@@ -15,6 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Versão automática
+        shell: bash
+        run: npm version "1.9.$GITHUB_RUN_NUMBER" --no-git-tag-version --allow-same-version
       - name: Criar o lançamento
         shell: bash
         run: |
