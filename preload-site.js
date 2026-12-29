@@ -83,3 +83,49 @@ ipcRenderer.on('nx:atualizacao-erro', () => {
 });
 ipcRenderer.on('nx:atualizacao', mostrarBotao);
 window.addEventListener('DOMContentLoaded', async () => { if (await ipcRenderer.invoke('nx:tem-atualizacao')) mostrarBotao(); });
+
+// ---------- barra de título própria (no lugar da barra do Windows) ----------
+const BARRA_CSS = `
+#nx-barra{position:fixed;top:0;left:0;right:0;height:32px;z-index:2147483600;display:flex;align-items:center;justify-content:space-between;
+  background:#0a0a0c;border-bottom:1px solid #ffffff14;color:#b5b5bd;font:700 12px 'Plus Jakarta Sans','Segoe UI',sans-serif;user-select:none;-webkit-app-region:drag}
+#nx-barra span{padding-left:12px;letter-spacing:.04em}
+#nx-barra div{display:flex;height:100%;-webkit-app-region:no-drag}
+#nx-barra button{width:46px;height:100%;border:0;padding:0;margin:0;background:none;color:inherit;display:grid;place-items:center;cursor:default}
+#nx-barra button:hover{background:#ffffff14;color:#fff}
+#nx-barra button.x:hover{background:#e50914}
+body{padding-top:32px!important}
+.hdr{top:32px!important}
+main{min-height:calc(100vh - 104px)!important}
+.auth{min-height:calc(100vh - 32px)!important}
+.set,.mdl{top:32px!important}
+.set-x{top:52px!important}
+.chat{top:128px!important}
+@media (min-width:1100px){.dc-membros{top:115px!important}}
+.nx-cheia #nx-barra{display:none}
+.nx-cheia body{padding-top:0!important}
+.nx-cheia .hdr,.nx-cheia .set,.nx-cheia .mdl{top:0!important}`;
+
+const traco = d => `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="${d}"/></svg>`;
+let janelaCheia = false, janelaMax = false;
+function pintarBarra() {
+  document.documentElement.classList.toggle('nx-cheia', janelaCheia || !!document.fullscreenElement);
+  const b = document.getElementById('nx-max');
+  if (b) { b.innerHTML = traco(janelaMax ? 'M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2' : 'M.5 .5h9v9h-9z'); b.title = janelaMax ? 'Restaurar' : 'Maximizar'; }
+}
+ipcRenderer.on('nx:janela-estado', (e, s) => { janelaCheia = s.cheia; janelaMax = s.max; pintarBarra(); });
+window.addEventListener('DOMContentLoaded', async () => {
+  const botao = (id, titulo, desenho, acao) => {
+    const b = el('button', { id, title: titulo, onclick: () => ipcRenderer.send('nx:janela', acao) });
+    b.innerHTML = traco(desenho);
+    return b;
+  };
+  const fechar = botao('nx-fechar', 'Fechar', 'M.5 .5l9 9M9.5 .5l-9 9', 'fechar');
+  fechar.className = 'x';
+  document.documentElement.append(el('style', { textContent: BARRA_CSS }),
+    el('div', { id: 'nx-barra' }, el('span', { textContent: 'NX+' }),
+      el('div', {}, botao('nx-min', 'Minimizar', 'M0 5.5h10', 'minimizar'), botao('nx-max', 'Maximizar', 'M.5 .5h9v9h-9z', 'maximizar'), fechar)));
+  document.addEventListener('fullscreenchange', pintarBarra);
+  const s = await ipcRenderer.invoke('nx:janela-estado');
+  if (s) { janelaCheia = s.cheia; janelaMax = s.max; }
+  pintarBarra();
+});
