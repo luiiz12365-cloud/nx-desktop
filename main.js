@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen, Tray, Menu } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen, Tray, Menu, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -324,10 +324,14 @@ ipcMain.on('nx:notificacao', (e, tem) => { if (doSite(e)) avisoNaBandeja(tem); }
 
 // ---------- janelinha de carregamento (aparece sozinha enquanto o site abre escondido) ----------
 let carregando = null;
-const TEMPO_CARREGAMENTO = 5000;   // quanto a janelinha fica na tela
+const TEMPO_SEM_INTERNET = 5000;   // sem internet por esse tempo: mostra o aviso
+const TEMPO_SEM_RESPOSTA = 10000;  // o teste nem respondeu nem falhou (rede muito lenta): espera até aqui
+const TEMPO_LIMITE = 45000;        // com internet, abre o app mesmo que o site não diga que está pronto
 const TEMPO_TRANSICAO = 600;       // duração do app aparecendo
 let carregandoDesde = 0;
 const tempoNaTela = () => Date.now() - carregandoDesde;
+let rodada = 0;                    // cada "Tentar de novo" começa uma rodada nova
+let temInternet = false, internetFalhou = false, paginaOk = false, paginaFalhou = false;
 
 function abrirCarregamento() {
   carregandoDesde = Date.now();
@@ -340,7 +344,9 @@ function abrirCarregamento() {
     carregandoDesde = Date.now();   // os 5 s contam a partir de quando ela aparece
     carregando.show();
   });
-  carregando.on('closed', () => { carregando = null; mostrarJanela(); });
+  // fechou a janelinha antes de o app abrir (Alt+F4): sai do programa
+  carregando.on('closed', () => { carregando = null; if (!mostrada) app.quit(); });
+  carregando.webContents.on('did-navigate-in-page', (e, url) => { if (url.endsWith('#tentar')) tentar(); });
   carregando.loadFile(path.join(__dirname, 'carregamento.html')).catch(e => registrar('carregamento: ' + e.message));
 }
 
@@ -367,19 +373,65 @@ function aparecerSuave() {
   passo();
 }
 
-// troca a janelinha pelo app aos 5 s; só passa disso se o site ainda não desenhou a tela (no máximo 12 s)
-function esperarSite() {
-  const olhar = async () => {
-    if (mostrada || !janela || janela.isDestroyed()) return;
-    const pronto = await janela.webContents.executeJavaScript(
-      "(() => { const app = document.getElementById('app'); return !!(app && app.firstElementChild && !app.querySelector(':scope > .skeleton')); })()"
-    ).catch(() => false);
-    const passou = tempoNaTela();
-    if (passou >= 12000 || (pronto && passou >= TEMPO_CARREGAMENTO)) return mostrarJanela();
-    const falta = TEMPO_CARREGAMENTO - passou;
-    setTimeout(olhar, falta > 0 ? Math.min(150, falta) : 150);
-  };
-  olhar();
+const estadoCarregamento = semInternet => {
+  if (carregando) carregando.webContents.executeJavaScript(`estado(${semInternet})`).catch(() => {});
+};
+
+// testa a internet de verdade (um Wi-Fi sem internet também conta como "sem internet")
+async function testarInternet(minha) {
+  if (minha !== rodada || mostrada) return;
+  try {
+    if (!net.isOnline()) throw new Error('offline');
+    const r = await net.fetch(SITE + '/manifest.webmanifest', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    if (r.status >= 500) throw new Error('servidor ' + r.status);
+    if (minha === rodada) temInternet = true;
+  } catch {
+    if (minha !== rodada) return;
+    internetFalhou = true;
+    setTimeout(() => testarInternet(minha), 1000);
+  }
+}
+
+function carregarSite() {
+  paginaOk = paginaFalhou = false;
+  janela.loadURL(SITE + '/?semAbertura').catch(() => {});   // o site não repete a tela de carregamento
+}
+
+// troca a janelinha pelo app assim que o site estiver pronto
+async function esperarSite(minha) {
+  if (minha !== rodada || mostrada || !janela || janela.isDestroyed()) return;
+  if (temInternet && (internetFalhou || paginaFalhou)) {   // a conexão voltou: carrega o site de novo, inteiro
+    internetFalhou = false;
+    carregarSite();
+  }
+  const pronto = paginaOk && !paginaFalhou && await janela.webContents.executeJavaScript(
+    "(() => { const app = document.getElementById('app'); return !!(app && app.firstElementChild && !app.querySelector(':scope > .skeleton')); })()"
+  ).catch(() => false);
+  if (minha !== rodada) return;
+  const passou = tempoNaTela();
+  if (temInternet && (pronto || passou >= TEMPO_LIMITE)) return mostrarJanela();
+  if (!temInternet && passou >= TEMPO_SEM_INTERNET && (internetFalhou || passou >= TEMPO_SEM_RESPOSTA)) {
+    rodada++;   // para os testes até a pessoa clicar em "Tentar de novo"
+    janela.webContents.stop();
+    return estadoCarregamento(true);
+  }
+  setTimeout(() => esperarSite(minha), 150);
+}
+
+function comecarRodada() {
+  const minha = ++rodada;
+  carregandoDesde = Date.now();
+  temInternet = internetFalhou = false;
+  testarInternet(minha);
+  return minha;
+}
+
+function tentar() {
+  if (mostrada || !janela || janela.isDestroyed()) return;
+  estadoCarregamento(false);
+  const minha = comecarRodada();
+  carregarSite();
+  esperarSite(minha);
 }
 
 async function iniciar() {
@@ -421,12 +473,15 @@ async function iniciar() {
   janela.on('closed', () => controle.parar('janela-fechada'));
   discord.iniciar();
   janela.webContents.on('console-message', (e, nivel, msg) => { if (nivel >= 3) registrar('site: ' + msg); });
+  janela.webContents.on('did-finish-load', () => { paginaOk = true; });
   janela.webContents.on('did-fail-load', (e, codigo, motivo, url, principal) => {
     if (!principal || codigo === -3) return;
     registrar('falha ao carregar: ' + motivo);
-    janela.loadURL(aviso('Não consegui abrir o NX+.<br>Confira a internet.<br><br><a style="color:#e50914" href="' + SITE + '">Tentar de novo</a>'));
-    setTimeout(mostrarJanela, Math.max(0, TEMPO_CARREGAMENTO - tempoNaTela()));
+    paginaFalhou = true;
+    if (!mostrada) return;   // ainda abrindo: quem cuida é a janelinha de carregamento
+    janela.loadURL(aviso('Não consegui abrir o NX+.<br>Confira a internet.<br><br><a style="color:#e50914" href="' + SITE + '">Tentar de novo</a>')).catch(() => {});
   });
+  const minha = comecarRodada();
   // apaga só o site guardado (o login continua salvo), sem travar a abertura
   await Promise.race([
     Promise.all([
@@ -435,8 +490,7 @@ async function iniciar() {
     ]),
     new Promise(r => setTimeout(r, 3000))
   ]).catch(e => registrar('cache: ' + e.message));
-  janela.loadURL(SITE + '/?semAbertura').catch(() => {});   // o site não repete a tela de carregamento
-  esperarSite();
+  if (minha === rodada) { carregarSite(); esperarSite(minha); }
   procurarAtualizacao();
   setInterval(procurarAtualizacao, 30 * 60 * 1000);
 }
