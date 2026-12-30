@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('nxDesktop', {
   aoFonteFechada: fn => { ouvinteFonteFechada = fn; },                               // a janela transmitida foi fechada
   aoControleFim: fn => { ouvinteControleFim = fn; },                                 // fn({ motivo })
   // Discord Rich Presence: { aoVivo:true, titulo, espectadores, desde } enquanto transmite; qualquer outra coisa = só "Usando o NX+"
+  // quadrado vermelho no ícone perto do relógio: true liga, false desliga (também aceita a quantidade de não lidas)
+  notificacao: tem => ipcRenderer.send('nx:notificacao', !!tem),
   discordAtualizar: dados => ipcRenderer.send('nx:discord', dados)
 });
 
