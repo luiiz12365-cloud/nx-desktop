@@ -71,6 +71,8 @@ module.exports = {
     const p = {};
     try { return a.GetCursorPos(p) ? { x: p.x, y: p.y } : null; } catch { return null; }
   },
+  // movimento relativo (modo jogo): jogos 3D leem o deslocamento, não a posição
+  moverRelativo(dx, dy) { mouse(MOVE, Math.round(dx), Math.round(dy), 0); },
   botao(b, baixo) { const d = BOTOES[b]; if (d) mouse(baixo ? d[0] : d[1], 0, 0, d[2]); },
   roda(dx, dy) { // dx/dy no padrão do navegador (dy > 0 = rolar para baixo); no Windows positivo = para cima
     if (dy) mouse(WHEEL, 0, 0, Math.round(-dy * 1.2));
