@@ -22,4 +22,7 @@ add('F11', 0x57); add('F12', 0x58);
  ['PageUp', 0x49], ['ArrowLeft', 0x4B], ['ArrowRight', 0x4D], ['End', 0x4F], ['ArrowDown', 0x50], ['PageDown', 0x51],
  ['Insert', 0x52], ['Delete', 0x53], ['MetaLeft', 0x5B], ['MetaRight', 0x5C], ['ContextMenu', 0x5D]].forEach(([c, s]) => add(c, s, true));
 
+// ABNT2: "/ ?" ao lado do Shift direito e o ponto/vírgula extra do teclado numérico
+add('IntlRo', 0x73); add('NumpadComma', 0x7E);
+
 module.exports = Object.freeze(T);
