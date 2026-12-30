@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen, Tray, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -291,6 +291,37 @@ ipcMain.on('nx:janela', (e, acao) => {
   else if (acao === 'fechar') janela.close();
 });
 
+// ---------- ícone do NX+ perto do relógio (bandeja do Windows) ----------
+let bandeja = null, temAviso = false;
+const imagemBandeja = () => path.join(__dirname, temAviso ? 'bandeja-aviso.png' : 'bandeja.png');
+
+function trazerJanela() {
+  if (!janela || janela.isDestroyed()) return;
+  if (carregando) return carregando.focus();   // ainda abrindo
+  if (janela.isMinimized()) janela.restore();
+  janela.show();
+  janela.focus();
+}
+
+function criarBandeja() {
+  bandeja = new Tray(imagemBandeja());
+  bandeja.setToolTip('NX+');
+  bandeja.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Abrir NX+', click: trazerJanela },
+    { type: 'separator' },
+    { label: 'Sair', click: () => app.quit() }
+  ]));
+  bandeja.on('click', trazerJanela);
+}
+
+// liga/desliga o quadrado vermelho
+function avisoNaBandeja(tem) {
+  if (temAviso === !!tem) return;
+  temAviso = !!tem;
+  if (bandeja) bandeja.setImage(imagemBandeja());
+}
+ipcMain.on('nx:notificacao', (e, tem) => { if (doSite(e)) avisoNaBandeja(tem); });
+
 // ---------- janelinha de carregamento (aparece sozinha enquanto o site abre escondido) ----------
 let carregando = null;
 const TEMPO_CARREGAMENTO = 5000;   // quanto a janelinha fica na tela
@@ -355,6 +386,7 @@ async function iniciar() {
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     escolherTela(req, cb).catch(e => { registrar('tela: ' + e.message); try { cb({}); } catch {} });
   });
+  criarBandeja();
   abrirCarregamento();
   janela = new BrowserWindow({
     show: false,
@@ -368,6 +400,7 @@ async function iniciar() {
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen'])
     janela.on(ev, () => { if (!janela.isDestroyed()) janela.webContents.send('nx:janela-estado', estadoJanela()); });
   janela.webContents.on('did-navigate', pararSom);
+  janela.webContents.on('did-navigate', () => avisoNaBandeja(false));
   janela.webContents.on('did-navigate', ptt.parar);
   janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); discord.atualizar(null); });
   janela.webContents.on('render-process-gone', ptt.parar);
@@ -413,11 +446,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!janela) return;
-    if (carregando) return carregando.focus();   // ainda abrindo
-    if (janela.isMinimized()) janela.restore();
-    janela.show();
-    janela.focus();
+    trazerJanela();
   });
   app.whenReady().then(iniciar).catch(e => registrar('abrir: ' + e.message));
 }
