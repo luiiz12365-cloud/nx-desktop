@@ -149,6 +149,7 @@ module.exports = function pttGlobal({ doSite, registrar }) {
   }
 
   function aoBaixo(nome) {
+    if (gancho.veioDoControle(nome)) return;   // quem controla o PC não abre o microfone do dono
     abertas.add(nome);
     if (aprendendo) {
       // ignora o clique/tecla que abriu o "aprender" e os cliques normais do mouse (esquerdo/direito)
@@ -241,5 +242,6 @@ module.exports = function pttGlobal({ doSite, registrar }) {
   });
 
   app.on('before-quit', parar);
-  return { parar };
+  // dentro da janela do NX+: diz se este "apertar" é a tecla do PTT vinda do controle remoto
+  return { parar, bloquearRemota: nome => teclas.includes(nome) && gancho.veioDoControle(nome) };
 };
