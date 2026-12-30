@@ -362,9 +362,9 @@ module.exports = function controleInput(deps) {
       const aoResponder = (e, ok) => { if (daJanela(e)) fim(ok === true); };
       try {
         w = new BrowserWindow({
-          width: 440, height: 400, useContentSize: true, frame: false, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
+          width: 440, height: 520, useContentSize: true, frame: false, parent: pai && !pai.isDestroyed() ? pai : undefined, modal: !!(pai && !pai.isDestroyed()),
           resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'NX+ — Controle interativo',
-          backgroundColor: '#111114', show: false, thickFrame: false,
+          backgroundColor: '#00000000', transparent: true, show: false, thickFrame: false,
           webPreferences: { preload: path.join(__dirname, 'preload-confirmar.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
         });
         w.setMenu(null);
@@ -373,12 +373,12 @@ module.exports = function controleInput(deps) {
         w.webContents.on('will-navigate', ev => ev.preventDefault());
         ipcMain.on('nx:confirmar-controle-resposta', aoResponder);
         w.on('closed', () => fim(false));
-        w.setMinimumSize(440, 400); w.setMaximumSize(440, 400);
+        w.setMinimumSize(440, 520); w.setMaximumSize(440, 520);
         w.webContents.once('did-finish-load', async () => {           // os textos entram direto pelo app (sem URL), depois a janela aparece
           try {
             await w.webContents.executeJavaScript('window.__nxDados(' + JSON.stringify({ nome, alvo: info.alvo, atalho: info.atalho }) + ')');
             if (w.isDestroyed()) return;
-            w.setContentSize(440, 400); w.center(); w.show(); w.focus();
+            w.setContentSize(440, 520); w.center(); w.show(); w.focus();
           } catch (err) { registrar('controle: confirmação: ' + err.message); fim(false); }
         });
         w.loadFile(path.join(__dirname, 'confirmar-controle.html')).catch(() => { if (!feito) { fim(false); } });
