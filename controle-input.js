@@ -73,12 +73,17 @@ function validar(ev) {
     case 'd': case 'u':
       {
         if (!(Number.isInteger(ev.b) && ev.b >= 0 && ev.b <= 4 && num(ev.x) && num(ev.y))) return null;
-        const o = { t: ev.t, b: ev.b, x: c01(ev.x), y: c01(ev.y) }, p = ev.t === 'd' ? posTela(ev.p) : null; if (p) o.p = p; return o;
+        const o = { t: ev.t, b: ev.b, x: c01(ev.x), y: c01(ev.y) }, p = ev.t === 'd' ? posTela(ev.p) : null; if (p) o.p = p; if (ev.r === true) o.r = true; return o;
       }
     case 'w': {
       if (!num(ev.dx) || !num(ev.dy) || !num(ev.x) || !num(ev.y)) return null;
       const lim = v => Math.max(-2000, Math.min(2000, v));
-      return { t: 'w', dx: lim(ev.dx), dy: lim(ev.dy), x: c01(ev.x), y: c01(ev.y) };
+      return { t: 'w', dx: lim(ev.dx), dy: lim(ev.dy), x: c01(ev.x), y: c01(ev.y), ...(ev.r === true && { r: true }) };
+    }
+    case 'r': {
+      if (!num(ev.dx) || !num(ev.dy)) return null;
+      const lim = v => Math.max(-2000, Math.min(2000, v));
+      return { t: 'r', dx: lim(ev.dx), dy: lim(ev.dy) };
     }
     case 'kd': case 'ku':
       return typeof ev.c === 'string' && Object.prototype.hasOwnProperty.call(TECLAS, ev.c) ? { t: ev.t, c: ev.c } : null;
@@ -199,7 +204,10 @@ module.exports = function controleInput(deps) {
   function aplicar(v) {
     const lim = limites();
     if (!lim) return parar('fonte-indisponivel');
+    // modo jogo (sem posição): só com a tela inteira; numa janela o clique poderia cair fora dela
+    const solto = !ehJanela(sessao.fonte) && !!injetor.moverRelativo;
     const posicionar = () => {
+      if (v.r && (solto || v.t === 'u')) return;   // clica/solta onde o cursor já está
       // ponto do pixel sob o ponteiro: o vídeo tem lim.w pixels de largura, então 0..1 vira 0..(w-1) pelo pixel que contém o ponto
       const px = lim.x + Math.min(lim.w - 1, Math.floor(v.x * lim.w)), py = lim.y + Math.min(lim.h - 1, Math.floor(v.y * lim.h));
       if (sessao.detector) {
@@ -223,8 +231,18 @@ module.exports = function controleInput(deps) {
     };
     switch (v.t) {
       case 'm': posicionar(); break;
+      case 'r': {
+        if (!solto) break;
+        injetor.moverRelativo(v.dx, v.dy);
+        const c = injetor.posicao && injetor.posicao();   // não deixa sair da tela que está sendo compartilhada
+        if (c) {
+          const x = Math.min(lim.x + lim.w - 1, Math.max(lim.x, c.x)), y = Math.min(lim.y + lim.h - 1, Math.max(lim.y, c.y));
+          if (x !== c.x || y !== c.y) injetor.mover(x, y);
+        }
+        break;
+      }
       case 'd':
-        garantirFoco(); posicionar(); injetor.botao(v.b, true); sessao.botoes.add(v.b); break;
+        garantirFoco(); posicionar(); gancho.marcarRemota?.(['Mouse1', 'Mouse3', 'Mouse2', 'Mouse4', 'Mouse5'][v.b]); injetor.botao(v.b, true); sessao.botoes.add(v.b); break;
       case 'u':
         if (!sessao.botoes.has(v.b)) break;   // só solta o que ele mesmo apertou
         posicionar(); injetor.botao(v.b, false); sessao.botoes.delete(v.b); break;
@@ -232,6 +250,7 @@ module.exports = function controleInput(deps) {
       case 'kd': {
         if (BLOQUEADAS.has(v.c) || !garantirFoco()) break;
         const [scan, ext] = TECLAS[v.c];
+        gancho.marcarRemota?.(v.c);
         injetor.tecla(scan, ext, true); sessao.teclas.add(v.c); break;
       }
       case 'ku': {
