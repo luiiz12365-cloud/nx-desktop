@@ -3,52 +3,74 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{background:#111114;color:#f4f4f5;font:14px 'Plus Jakarta Sans','Segoe UI',sans-serif;display:flex;flex-direction:column;border:1px solid #2a2a30;user-select:none;overflow:hidden}
-.top{height:38px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;border-bottom:1px solid #1d1d21;-webkit-app-region:drag}
-.top b{font-size:12px;font-weight:600;color:#8c8c95}
-.x{-webkit-app-region:no-drag;width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:#8c8c95;font-size:14px;cursor:pointer}
-.x svg{width:14px;height:14px}.x:hover{background:#ffffff14;color:#fff}
-main{flex:1;min-height:0;overflow:auto;padding:24px 26px 8px;display:flex;flex-direction:column;align-items:center;text-align:center}
-.ic{width:60px;height:60px;border-radius:18px;background:rgba(229,9,20,.14);border:1px solid rgba(229,9,20,.5);display:grid;place-items:center;color:#ff4b55;margin-bottom:16px}
+html,body{height:100%;background:transparent}
+body{background:#141013;color:#f4f4f5;font:13px 'Plus Jakarta Sans','Segoe UI',sans-serif;display:flex;flex-direction:column;border:1px solid #5a1a20;border-radius:18px;user-select:none;overflow:hidden}
 svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.ic svg{width:30px;height:30px}
-h1{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.35;overflow-wrap:anywhere}
-h1 .n{color:#ff4b55}
-.sub{color:#8c8c95;font-size:13px;margin-top:6px}
-.sub b{color:#d4d4d8;font-weight:600}
-.box{width:100%;margin-top:18px;background:#151518;border:1px solid #26262b;border-radius:14px;padding:4px 14px;text-align:left}
-.box div{display:flex;gap:10px;align-items:flex-start;padding:10px 0;font-size:12.5px;line-height:1.45;color:#b4b4bc;border-top:1px solid #1f1f23}
-.box div:first-child{border-top:0}
-.box i{flex:none;width:18px;height:18px;color:#ff4b55;margin-top:1px}
-.box b{color:#f4f4f5;font-weight:600}
-.bt{flex:none;display:flex;gap:10px;padding:14px 26px 22px}
-button.b{flex:1;font:600 13.5px inherit;font-family:inherit;border-radius:11px;padding:12px 16px;border:1px solid #2a2a30;background:transparent;color:inherit;cursor:pointer;transition:filter .12s}
+header{flex:none;display:flex;gap:14px;align-items:flex-start;padding:20px 20px 14px;-webkit-app-region:drag}
+.ic{flex:none;width:42px;height:42px;border-radius:50%;background:#e50914;display:grid;place-items:center}.ic svg{width:22px;height:22px}
+.tit{flex:1;min-width:0}
+h1{font-size:17px;line-height:1.3;overflow-wrap:anywhere}h1 .n{color:#ff4b55}
+.sub{color:#a1a1aa;margin-top:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:320px}.sub b{color:#e4e4e7}
+.x{-webkit-app-region:no-drag;flex:none;width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:#8c8c95;cursor:pointer;padding:7px}.x:hover{background:#ffffff14;color:#fff}
+main{flex:1;min-height:0;overflow:auto;padding:0 20px}
+.demo{position:relative;height:158px;display:flex;gap:8px;padding:11px;border-radius:14px;background:linear-gradient(135deg,#3a0d12,#1d0d10);overflow:hidden}
+.eu,.pc{position:relative;border:1px solid #ffffff1a;border-radius:11px;background:#00000040}
+.eu{width:106px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}
+.pc{flex:1}
+.tag{background:#e50914;color:#fff;font-size:9px;font-weight:700;border-radius:8px;padding:2px 7px;white-space:nowrap;max-width:76px;overflow:hidden;text-overflow:ellipsis}
+.rato{width:24px;height:30px;color:#ff6b73;animation:clicar 6s infinite}
+.teclas{display:grid;grid-template-columns:repeat(5,9px);gap:3px}.teclas i{height:8px;border-radius:2px;background:#ffffff26;animation:tecla 6s infinite}
+.teclas i:nth-child(2){animation-delay:.12s}.teclas i:nth-child(8){animation-delay:.24s}.teclas i:nth-child(4){animation-delay:.36s}.teclas i:nth-child(6){animation-delay:.48s}
+.barra{height:20px;border-bottom:1px solid #ffffff14;display:flex;gap:4px;align-items:center;padding:0 8px}.barra i{width:6px;height:6px;border-radius:50%;background:#ffffff33}
+.linha{position:absolute;left:12px;height:7px;border-radius:4px;background:#ffffff1f}
+.campo{position:absolute;left:12px;right:12px;bottom:14px;height:18px;border-radius:5px;background:#ffffff0f;padding:6px 8px}.campo i{display:block;height:6px;width:0;border-radius:3px;background:#f4f4f5aa;animation:digitar 6s infinite}
+.ped{position:absolute;right:14px;top:56px;width:66px;height:22px;border-radius:7px;background:#e50914;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;animation:aceitar 6s infinite}
+.cur{position:absolute;left:30%;top:70%;opacity:0;animation:mover 6s ease-in-out infinite}
+.cur svg{width:15px;height:15px;fill:#fff;stroke:#000;stroke-width:1;display:block}.cur .tag{display:block;margin:-2px 0 0 11px}
+.meu{position:absolute;left:55%;top:75%;width:13px;height:13px;animation:voce 6s ease-in-out infinite}.meu svg{fill:#a1a1aa;stroke:#000;stroke-width:1}
+@keyframes voce{0%{left:55%;top:80%;opacity:1}18%,24%{left:80%;top:42%;opacity:1}34%,100%{left:88%;top:80%;opacity:0}}
+@keyframes aceitar{0%,18%{transform:scale(1);opacity:1}21%{transform:scale(.88);opacity:1}25%{background:#ff4b55;transform:scale(1);opacity:1}34%,94%{opacity:0;background:#ff4b55}100%{opacity:1}}
+@keyframes mover{0%,30%{opacity:0;left:8%;top:78%}38%{opacity:1;left:22%;top:66%}52%,58%{opacity:1;left:62%;top:30%}70%,88%{opacity:1;left:34%;top:76%}96%,100%{opacity:0;left:34%;top:76%}}
+@keyframes clicar{0%,54%,58%,71%,100%{transform:scale(1);filter:none}56%,69%{transform:scale(.85);filter:drop-shadow(0 0 6px #ff4b55)}}
+@keyframes tecla{0%,70%,80%,100%{background:#ffffff26}74%{background:#ff4b55}}
+@keyframes digitar{0%,70%{width:0}88%,95%{width:62%}100%{width:0}}
+ul{list-style:none;margin:12px 0}
+li{position:relative;padding-left:15px;margin-top:7px;line-height:1.45;color:#d4d4d8}li::before{content:"";position:absolute;left:1px;top:7px;width:5px;height:5px;border-radius:50%;background:#ff4b55}li b{color:#fff}
+.seg{display:flex;gap:10px;padding:11px 12px;border-radius:13px;border:1px solid #5a1a20;background:#241014;color:#d4d4d8;line-height:1.45}.seg i{flex:none;width:19px;height:19px;color:#ff4b55}.seg b{display:block;color:#fff}
+.bt{flex:none;display:flex;gap:10px;padding:14px 20px 20px}
+button.b{flex:1;font:700 13.5px inherit;font-family:inherit;border-radius:999px;padding:12px;border:0;background:#3a1a20;color:#fff;cursor:pointer}
 button.b:hover:not(:disabled){filter:brightness(1.2)}button.b:disabled{opacity:.45;cursor:default}
-button.b:focus-visible{outline:2px solid #f4f4f5;outline-offset:2px}
-#ok{background:#e50914;border-color:#e50914;color:#fff}
-::-webkit-scrollbar{width:8px;height:8px}
-::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
-::-webkit-scrollbar-thumb{background:#4a4b52;background-clip:padding-box;border:2px solid transparent;border-radius:8px}
-::-webkit-scrollbar-thumb:hover{background-color:#63646c}
-::-webkit-scrollbar-button{display:none}
+button:focus-visible{outline:2px solid #f4f4f5;outline-offset:2px}
+#ok{background:#e50914}
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#4a4b52;border-radius:8px}
+@media (prefers-reduced-motion:reduce){.demo *{animation:none!important}.ped{display:none}.cur{opacity:1}}
 </style></head><body>
-<div class="top"><b>NX+ — Controle interativo</b><button class="x" id="fechar" aria-label="Fechar" title="Recusar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<header>
+  <div class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 2.5v7"/></svg></div>
+  <div class="tit"><h1><span class="n" id="n"></span> quer controlar seu PC</h1><div class="sub">Mouse e teclado em <b id="a"></b></div></div>
+  <button class="x" id="fechar" aria-label="Fechar" title="Recusar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</header>
 <main>
-  <div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 2.5v7"/></svg></div>
-  <h1><span class="n" id="n"></span> quer controlar seu PC</h1>
-  <div class="sub">Mouse e teclado em <b id="a"></b></div>
-  <div class="box">
-    <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></i><span>Só funciona <b>enquanto você transmite</b> e só nessa janela ou tela.</span></div>
-    <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></svg></i><span>Você pode <b>pausar ou revogar</b> quando quiser, no NX+.</span></div>
-    <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7 14h10"/></svg></i><span>Atalho de emergência: <b id="k"></b></span></div>
+  <div class="demo" aria-hidden="true">
+    <div class="eu"><span class="tag quem"></span><span class="rato"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 2.5v7"/></svg></span><span class="teclas"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+    <div class="pc"><div class="barra"><i></i><i></i><i></i></div>
+      <span class="linha" style="top:34px;width:62%"></span><span class="linha" style="top:49px;width:38%"></span>
+      <span class="ped">Permitir</span><span class="campo"><i></i></span>
+      <span class="meu"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.500-3 6z"/></svg></span><span class="cur"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.500-3 6z"/></svg><span class="tag quem"></span></span>
+    </div>
   </div>
+  <ul>
+    <li>Essa pessoa vai usar o <b>mouse e o teclado</b> só no que você está compartilhando.</li>
+    <li>Você pode <b>pausar ou revogar</b> quando quiser, no NX+.</li>
+    <li>Para parar na hora, aperte <b id="k"></b>.</li>
+  </ul>
+  <div class="seg"><i><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></i><span><b>Nada começa sem você deixar</b>O controle só é liberado se você clicar em Permitir, e só vale enquanto você transmite.</span></div>
 </main>
 <div class="bt"><button class="b" id="no">Recusar</button><button class="b" id="ok" disabled>Permitir controle</button></div>
 <script>
 const $ = id => document.getElementById(id);
 window.__nxDados = d => {
-  $('n').textContent = String(d.nome || 'Alguém'); $('a').textContent = String(d.alvo || 'a tela'); $('k').textContent = String(d.atalho || 'Ctrl+Alt+Shift+C');
+  $('n').textContent = String(d.nome || 'Alguém'); $('a').textContent = String(d.alvo || 'a tela'); document.querySelectorAll('.quem').forEach(e => { e.textContent = $('n').textContent; }); $('k').textContent = String(d.atalho || 'Ctrl+Alt+Shift+C');
   setTimeout(() => { $('ok').disabled = false; }, 800);      // evita aceitar sem querer com um clique que já estava vindo
 };
 $('ok').onclick = e => { if (e.isTrusted) confirmarControle.responder(true); };
