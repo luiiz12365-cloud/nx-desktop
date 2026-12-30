@@ -275,8 +275,11 @@ ipcMain.on('nx:atualizar', e => {
   if (baixada) autoUpdater.quitAndInstall(true, true);
   else autoUpdater.downloadUpdate().catch(() => {});
 });
+let procurouEm = 0;
 function procurarAtualizacao() {
-  if (app.isPackaged && !baixando) autoUpdater.checkForUpdates().catch(() => {});
+  if (!app.isPackaged || baixando || Date.now() - procurouEm < 60 * 1000) return;   // no máximo 1 vez por minuto
+  procurouEm = Date.now();
+  autoUpdater.checkForUpdates().catch(() => {});
 }
 
 // botões da barra de título (minimizar, maximizar, fechar)
@@ -493,7 +496,8 @@ async function iniciar() {
   ]).catch(e => registrar('cache: ' + e.message));
   if (minha === rodada) { carregarSite(); esperarSite(minha); }
   procurarAtualizacao();
-  setInterval(procurarAtualizacao, 30 * 60 * 1000);
+  setInterval(procurarAtualizacao, 5 * 60 * 1000);
+  app.on('browser-window-focus', procurarAtualizacao);   // voltou pro NX+: confere na hora
 }
 
 // uma janela só: abrir de novo traz a que já existe para a frente
