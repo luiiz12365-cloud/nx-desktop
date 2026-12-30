@@ -6,7 +6,12 @@ try { ({ uIOhook: uio, UiohookKey } = require('uiohook-napi')); } catch { uio = 
 const usuarios = new Set();
 let ligado = false;
 
+// teclas/botões apertados pelo controle remoto há pouco: o PTT do dono ignora (só o "apertar"; soltar sempre vale)
+const remotas = new Map();
+
 module.exports = {
+  marcarRemota(nome) { remotas.set(nome, Date.now() + 500); },
+  veioDoControle: nome => (remotas.get(nome) || 0) > Date.now(),
   uio, UiohookKey,
   disponivel: () => !!uio,
   usar(nome) {
