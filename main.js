@@ -453,6 +453,7 @@ async function iniciar() {
     janela.on(ev, () => { if (!janela.isDestroyed()) janela.webContents.send('nx:janela-estado', estadoJanela()); });
   janela.webContents.on('did-navigate', pararSom);
   janela.webContents.on('did-navigate', () => avisoNaBandeja(false));
+  janela.webContents.on('before-input-event', (ev, i) => { if (i.type === 'keyDown' && ptt.bloquearRemota(i.code)) ev.preventDefault(); });
   janela.webContents.on('did-navigate', ptt.parar);
   janela.webContents.on('did-navigate', () => { fonteAtual = null; controle.parar('site-recarregou'); discord.atualizar(null); });
   janela.webContents.on('render-process-gone', ptt.parar);
