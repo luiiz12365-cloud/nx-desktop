@@ -260,52 +260,85 @@ module.exports = function controleInput(deps) {
   }
 
   // ---------- aviso visível para o dono (não aparece na transmissão) ----------
-  function fecharAviso() { try { if (aviso && !aviso.isDestroyed()) aviso.close(); } catch {} aviso = null; }
+  function fecharAviso() {
+    try { if (aviso && !aviso.isDestroyed()) aviso.close(); } catch {}
+    try { if (borda && !borda.isDestroyed()) borda.close(); } catch {}
+    aviso = null; borda = null;
+  }
   let posAviso = null;      // onde o dono deixou o aviso (vale até fechar o app)
+  let borda = null;         // moldura fina em volta da tela enquanto alguém controla
+  const pagina = html => 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8">' + html);
+
+  // só quando a tela inteira está sendo compartilhada; o mouse atravessa tudo e não aparece na transmissão
+  function abrirBorda(pausado) {
+    const fonte = sessao && sessao.fonte;
+    if (!fonte || ehJanela(fonte)) return;
+    try {
+      const tela = (screen.getAllDisplays ? screen.getAllDisplays() : []).find(t => String(t.id) === String(fonte.display_id)) || screen.getPrimaryDisplay();
+      const w = new BrowserWindow({ ...tela.bounds, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false,
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false } });
+      w.setAlwaysOnTop(true, 'screen-saver'); w.setIgnoreMouseEvents(true); w.setContentProtection(true);
+      borda = w;
+      w.once('ready-to-show', () => { if (!w.isDestroyed() && borda === w) w.showInactive(); });
+      const cor = pausado ? '113,113,122' : '229,9,20';
+      w.loadURL(pagina('<style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}div{position:fixed;inset:0;border:2px solid rgb(' + cor + ');box-shadow:inset 0 0 14px rgba(' + cor + ',.55)}</style><div></div>'));
+    } catch (e) { registrar('controle: borda: ' + e.message); borda = null; }
+  }
+
+  // cápsula: aberta nos primeiros segundos, depois recolhe (inicial + tempo); abre ao passar o mouse
   function abrirAviso(nome, pausado) {
     fecharAviso();
     if (!BrowserWindow) return;
+    abrirBorda(pausado);
     try {
-      const d = screen.getPrimaryDisplay();
+      const d = screen.getPrimaryDisplay(), largura = 520, altura = 48;
       const w = new BrowserWindow({
-        width: 320, height: 30, useContentSize: true,
+        width: largura, height: altura, useContentSize: true,
         frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false,
         webPreferences: { preload: path.join(__dirname, 'preload-aviso.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: false }
       });
       w.setAlwaysOnTop(true, 'screen-saver');
-      w.setIgnoreMouseEvents(true, { forward: true });    // o mouse atravessa o aviso; só a barrinha da esquerda liga o clique (arrastar)
+      w.setIgnoreMouseEvents(true, { forward: true });    // o mouse atravessa; só a cápsula recebe clique
       w.setContentProtection(true);
-      const html = '<!doctype html><meta charset="utf-8"><style>' +
-        'html,body{margin:0;overflow:hidden;background:transparent}' +
-        '#b{display:inline-flex;align-items:center;gap:6px;padding:0 10px 0 0;height:26px;border-radius:9px;border:1px solid #0008;white-space:nowrap;' +
-        'background:' + (pausado ? '#3a3a40' : '#e50914') + ';color:#fff;font:600 12px "Segoe UI",sans-serif}' +
-        '#g{align-self:stretch;display:grid;place-items:center;width:16px;border-radius:8px 0 0 8px;background:#0003;cursor:grab;font-size:10px;letter-spacing:-2px;user-select:none}' +
-        '#g:active{cursor:grabbing}</style>' +
-        '<div id="b"><span id="g">⋮⋮</span><span>' + esc(nome) + (pausado ? ' está em pausa' : ' está controlando seu PC') + ' · parar: ' + ATALHO + '</span></div>' +
-        '<script>(function(){var g=document.getElementById("g"),dentro=false,vai=false,ox=0,oy=0;' +
+      const desde = (sessao && sessao.desde) || Date.now();
+      const html = '<style>' +
+        'html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}body{display:flex;justify-content:center;align-items:flex-start}' +
+        '#b{display:flex;align-items:center;gap:8px;height:38px;margin-top:2px;padding:0 5px;border-radius:19px;background:#141013;border:1px solid ' + (pausado ? '#52525b' : '#7a1d24') + ';color:#f4f4f5;font:600 12px "Segoe UI",sans-serif;white-space:nowrap;cursor:grab}' +
+        '#av{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:' + (pausado ? '#3f3f46' : '#e50914') + '}' +
+        '#av::after{content:"";position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;border:2px solid #141013;background:' + (pausado ? '#a1a1aa' : '#ff4b55') + ';animation:p 1.4s infinite}@keyframes p{50%{opacity:.35}}' +
+        '#t{color:#a1a1aa;font-variant-numeric:tabular-nums;margin-right:4px}' +
+        '.m{display:flex;align-items:center;gap:8px;overflow:hidden;max-width:360px;transition:max-width .3s,opacity .2s}' +
+        '#p{font:600 11px "Segoe UI",sans-serif;color:#a1a1aa}' +
+        '#s{border:0;border-radius:14px;height:28px;padding:0 13px;background:#e50914;color:#fff;font:700 12px "Segoe UI",sans-serif;cursor:pointer}' +
+        '#b.min .m{max-width:0;opacity:0;margin-left:-8px}</style>' +
+        '<div id="b" title="Atalho para parar: ' + ATALHO + '"><span id="av">' + esc(Array.from(nome)[0].toUpperCase()) + '</span>' +
+        '<span class="m">' + esc(nome) + (pausado ? ' está em pausa' : ' está no controle') + '</span><span id="t"></span>' +
+        '<span class="m"><span id="p">' + ATALHO + '</span><button id="s">■ Parar</button></span></div>' +
+        '<script>(function(){var b=document.getElementById("b"),s=document.getElementById("s"),t=document.getElementById("t"),dentro=false,vai=false,ox=0,oy=0,recolher;' +
+        'function tempo(){var n=Math.floor((Date.now()-' + desde + ')/1000);t.textContent=String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}tempo();setInterval(tempo,1000);' +
+        'function depois(){clearTimeout(recolher);recolher=setTimeout(function(){b.classList.add("min");},4000);}depois();' +
         'function set(v){if(v!==dentro){dentro=v;nxAviso.interativo(v);}}' +
-        'g.addEventListener("mouseenter",function(){set(true);});' +
-        'g.addEventListener("mouseleave",function(){if(!vai)set(false);});' +
-        'g.addEventListener("pointerdown",function(e){if(e.button!==0)return;vai=true;ox=e.screenX-window.screenX;oy=e.screenY-window.screenY;g.setPointerCapture(e.pointerId);e.preventDefault();});' +
-        'g.addEventListener("pointermove",function(e){if(vai)nxAviso.mover(e.screenX-ox,e.screenY-oy);});' +
-        'function fim(){if(!vai)return;vai=false;if(!g.matches(":hover"))set(false);}' +
-        'g.addEventListener("pointerup",fim);g.addEventListener("pointercancel",fim);})();</script>';
+        'b.addEventListener("mouseenter",function(){clearTimeout(recolher);b.classList.remove("min");set(true);});' +
+        'b.addEventListener("mouseleave",function(){if(!vai){set(false);depois();}});' +
+        's.addEventListener("click",function(e){if(e.isTrusted)nxAviso.parar();});' +
+        'b.addEventListener("pointerdown",function(e){if(e.button!==0||e.target===s)return;vai=true;ox=e.screenX-window.screenX;oy=e.screenY-window.screenY;b.setPointerCapture(e.pointerId);e.preventDefault();});' +
+        'b.addEventListener("pointermove",function(e){if(vai)nxAviso.mover(e.screenX-ox,e.screenY-oy);});' +
+        'function fim(){if(!vai)return;vai=false;if(!b.matches(":hover")){set(false);depois();}}' +
+        'b.addEventListener("pointerup",fim);b.addEventListener("pointercancel",fim);})();</script>';
       aviso = w;
-      w.webContents.once('did-finish-load', async () => {
-        try {
-          const [lw, lh] = await w.webContents.executeJavaScript('(function(){var r=document.getElementById("b").getBoundingClientRect();return [Math.ceil(r.width),Math.ceil(r.height)];})()');
-          if (w.isDestroyed() || aviso !== w) return;
-          const x = posAviso ? posAviso.x : Math.round(d.bounds.x + d.bounds.width / 2 - lw / 2), y = posAviso ? posAviso.y : d.bounds.y + 8;
-          w.setBounds({ x, y, width: lw + 2, height: lh + 2 });
-          w.showInactive();
-        } catch (err) { registrar('controle: aviso: ' + err.message); }
+      w.webContents.once('did-finish-load', () => {
+        if (w.isDestroyed() || aviso !== w) return;
+        const x = posAviso ? posAviso.x : Math.round(d.bounds.x + d.bounds.width / 2 - largura / 2), y = posAviso ? posAviso.y : d.bounds.y + 8;
+        w.setBounds({ x, y, width: largura, height: altura });
+        w.showInactive();
       });
-      w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+      w.loadURL(pagina(html));
     } catch (e) { registrar('controle: aviso: ' + e.message); aviso = null; }
   }
   // arrastar o aviso: só vale se vier da própria janelinha do aviso
   const doAviso = e => aviso && !aviso.isDestroyed() && e.sender === aviso.webContents && e.senderFrame === aviso.webContents.mainFrame;
   ipcMain.on('nx:aviso-interativo', (e, v) => { if (doAviso(e)) try { aviso.setIgnoreMouseEvents(v !== true, { forward: true }); } catch {} });
+  ipcMain.on('nx:aviso-parar', e => { if (doAviso(e)) parar('atalho'); });   // botão Parar = mesmo efeito do atalho
   ipcMain.on('nx:aviso-mover', (e, x, y) => {
     if (!doAviso(e) || !num(x) || !num(y)) return;
     try {
@@ -417,7 +450,7 @@ module.exports = function controleInput(deps) {
       if (obterFonte() !== fonte) return { ok: false, motivo: 'fonte-mudou' };   // a live mudou enquanto o dono decidia
       if (e.sender.isDestroyed()) return { ok: false, motivo: 'origem' };
       if (!ligarAtalho()) return { ok: false, motivo: 'sem-atalho' };            // sem o atalho de emergência, não libera
-      sessao = { id, nome, sender: e.sender, fonte, pausado: false, teclas: new Set(), botoes: new Set(), detector: criarDetector() };
+      sessao = { desde: Date.now(), id, nome, sender: e.sender, fonte, pausado: false, teclas: new Set(), botoes: new Set(), detector: criarDetector() };
       janelaCache = null;
       if (medirFonte && ehJanela(fonte)) {   // mede o quadro já na autorização (no máximo 1,5 s) para o primeiro movimento já cair no ponto certo
         const s = sessao;
