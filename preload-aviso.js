@@ -3,5 +3,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('nxAviso', {
   interativo: v => ipcRenderer.send('nx:aviso-interativo', v === true),   // true só enquanto o mouse está na barrinha de arrastar
+  parar: () => ipcRenderer.send('nx:aviso-parar'),
   mover: (x, y) => ipcRenderer.send('nx:aviso-mover', Number(x), Number(y))
 });
