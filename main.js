@@ -298,8 +298,8 @@ ipcMain.on('nx:janela', (e, acao) => {
 
 // ---------- ícone do NX+ perto do relógio (bandeja do Windows) ----------
 let bandeja = null, temAviso = false;
-let icones = null;   // ícone escolhido pelo usuário (ver icone-app.js)
-const imagemBandeja = () => (icones ? icones.daBandeja() : path.join(__dirname, temAviso ? 'bandeja-aviso.png' : 'bandeja.png'));
+const imagemBandeja = () => path.join(__dirname, temAviso ? 'bandeja-aviso.png' : 'bandeja.png');
+let icones = null;   // ícone escolhido pelo usuário para a barra de tarefas e os atalhos (ver icone-app.js)
 
 function trazerJanela() {
   if (!janela || janela.isDestroyed()) return;
@@ -455,7 +455,7 @@ async function iniciar() {
     // sem "economia" em segundo plano: a voz precisa responder na hora com o NX+ minimizado
     webPreferences: { preload: path.join(__dirname, 'preload-site.js'), backgroundThrottling: false }
   });
-  icones = criarIcones({ app, shell, janelas: () => [janela, carregando], bandeja: () => bandeja, temAviso: () => temAviso, registrar });
+  icones = criarIcones({ app, shell, janelas: () => [janela, carregando], registrar });
   icones.aplicar();   // volta com o ícone escolhido da última vez
   janela.setMenuBarVisibility(false);   // sem a barra File/Edit/View/Window (nem com Alt); F11, Ctrl+R e zoom continuam
   // barra de título própria: avisa a página quando maximiza ou entra em tela cheia
