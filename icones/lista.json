@@ -1,0 +1,82 @@
+[
+ {
+  "id": "classico",
+  "nome": "Clássico"
+ },
+ {
+  "id": "invertido",
+  "nome": "Preto e branco"
+ },
+ {
+  "id": "minimalista",
+  "nome": "Minimalista"
+ },
+ {
+  "id": "aurora",
+  "nome": "Aurora"
+ },
+ {
+  "id": "synthwave",
+  "nome": "Synthwave"
+ },
+ {
+  "id": "neon",
+  "nome": "Neon"
+ },
+ {
+  "id": "cyberpunk",
+  "nome": "Cyberpunk"
+ },
+ {
+  "id": "futurista_hud",
+  "nome": "Futurista"
+ },
+ {
+  "id": "galaxia",
+  "nome": "Galáxia"
+ },
+ {
+  "id": "orbita",
+  "nome": "Órbita"
+ },
+ {
+  "id": "pixel_arcade",
+  "nome": "Pixel Arcade"
+ },
+ {
+  "id": "gamer_rgb",
+  "nome": "Gamer RGB"
+ },
+ {
+  "id": "cromado",
+  "nome": "Cromado"
+ },
+ {
+  "id": "ouro",
+  "nome": "Ouro"
+ },
+ {
+  "id": "cristal",
+  "nome": "Cristal"
+ },
+ {
+  "id": "holografico",
+  "nome": "Holográfico"
+ },
+ {
+  "id": "vidro",
+  "nome": "Vidro fosco"
+ },
+ {
+  "id": "bauhaus",
+  "nome": "Bauhaus"
+ },
+ {
+  "id": "tinta",
+  "nome": "Splash de tinta"
+ },
+ {
+  "id": "lava",
+  "nome": "Lava"
+ }
+]
