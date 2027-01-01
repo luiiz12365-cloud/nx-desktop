@@ -1,11 +1,12 @@
-// Ícone escolhido pelo usuário: troca na hora a janela, a barra de tarefas, a bandeja e os atalhos.
+// Ícone escolhido pelo usuário: troca na hora a barra de tarefas e os atalhos.
+// O ícone perto do relógio (bandeja) não muda.
 // O "classico" é o ícone original do app. O .exe e o instalador continuam sempre com ele.
 const path = require('path');
 const fs = require('fs');
 
 const PADRAO = 'classico';
 
-function criarIcones({ app, shell, janelas, bandeja, temAviso, registrar = () => {}, plataforma = process.platform }) {
+function criarIcones({ app, shell, janelas, registrar = () => {}, plataforma = process.platform }) {
   const pasta = app.isPackaged ? path.join(process.resourcesPath, 'icones') : path.join(__dirname, 'icones');
   const salvo = () => path.join(app.getPath('userData'), 'icone.json');
   let lista = [];
@@ -16,9 +17,6 @@ function criarIcones({ app, shell, janelas, bandeja, temAviso, registrar = () =>
   try { const id = JSON.parse(fs.readFileSync(salvo(), 'utf8')).id; if (existe(id)) atual = id; } catch {}   // primeira vez: sem arquivo
 
   const daJanela = () => (atual === PADRAO ? path.join(__dirname, 'icon.png') : path.join(pasta, atual + '.ico'));
-  const daBandeja = () => (atual === PADRAO
-    ? path.join(__dirname, temAviso() ? 'bandeja-aviso.png' : 'bandeja.png')
-    : path.join(pasta, atual + (temAviso() ? '-aviso' : '') + '.ico'));
 
   // atalhos que o instalador criou e o fixado na barra de tarefas
   function atalhos(arquivo) {
@@ -48,7 +46,6 @@ function criarIcones({ app, shell, janelas, bandeja, temAviso, registrar = () =>
         if (windows) j.setAppDetails({ appId: 'com.nx.plus', appIconPath: arquivo, appIconIndex: 0, relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: 'NX+' });
       } catch (e) { registrar('ícone da janela: ' + e.message); }
     }
-    try { const b = bandeja(); if (b) b.setImage(daBandeja()); } catch (e) { registrar('ícone da bandeja: ' + e.message); }
     if (windows) atalhos(arquivo);
   }
 
@@ -65,7 +62,7 @@ function criarIcones({ app, shell, janelas, bandeja, temAviso, registrar = () =>
     lista: lista.map(i => ({ ...i, img: 'data:image/png;base64,' + fs.readFileSync(path.join(pasta, i.id + '.png')).toString('base64') }))
   });
 
-  return { aplicar, escolher, listar, daBandeja };
+  return { aplicar, escolher, listar };
 }
 
 module.exports = { criarIcones };
