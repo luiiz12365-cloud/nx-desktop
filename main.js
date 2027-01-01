@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen, Tray, Menu, net } = require('electron');
+const { app, BrowserWindow, WebContentsView, session, desktopCapturer, ipcMain, dialog, screen, Tray, Menu, net, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -6,9 +6,11 @@ const { autoUpdater } = require('electron-updater');
 const pttGlobal = require('./ptt-global');
 const controleInput = require('./controle-input');
 const { criarPresenca } = require('./discord-presence');
+const { criarIcones } = require('./icone-app');
 
 // Janela coberta por outra (ex.: o Chrome em cima do NX+) não pode "dormir": a voz e o apertar-pra-falar precisam responder sempre.
 // Sem isso o Chromium trata a janela coberta como oculta e baixa a prioridade dela.
+if (process.platform === 'win32') app.setAppUserModelId('com.nx.plus');   // mesmo id dos atalhos do instalador
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // UseEcoQoSForBackgroundProcess: no Windows 11 o NX+ atrás de um jogo ia para o "modo de eficiência" e a voz atrasava
@@ -296,7 +298,8 @@ ipcMain.on('nx:janela', (e, acao) => {
 
 // ---------- ícone do NX+ perto do relógio (bandeja do Windows) ----------
 let bandeja = null, temAviso = false;
-const imagemBandeja = () => path.join(__dirname, temAviso ? 'bandeja-aviso.png' : 'bandeja.png');
+let icones = null;   // ícone escolhido pelo usuário (ver icone-app.js)
+const imagemBandeja = () => (icones ? icones.daBandeja() : path.join(__dirname, temAviso ? 'bandeja-aviso.png' : 'bandeja.png'));
 
 function trazerJanela() {
   if (!janela || janela.isDestroyed()) return;
@@ -324,6 +327,8 @@ function avisoNaBandeja(tem) {
   if (bandeja) bandeja.setImage(imagemBandeja());
 }
 ipcMain.on('nx:notificacao', (e, tem) => { if (doSite(e)) avisoNaBandeja(tem); });
+ipcMain.handle('nx:icones', e => (doSite(e) && icones ? icones.listar() : null));
+ipcMain.handle('nx:icone-escolher', (e, id) => (doSite(e) && icones ? icones.escolher(id) : { ok: false }));
 
 // ---------- janelinha de carregamento (aparece sozinha enquanto o site abre escondido) ----------
 let carregando = null;
@@ -450,6 +455,8 @@ async function iniciar() {
     // sem "economia" em segundo plano: a voz precisa responder na hora com o NX+ minimizado
     webPreferences: { preload: path.join(__dirname, 'preload-site.js'), backgroundThrottling: false }
   });
+  icones = criarIcones({ app, shell, janelas: () => [janela, carregando], bandeja: () => bandeja, temAviso: () => temAviso, registrar });
+  icones.aplicar();   // volta com o ícone escolhido da última vez
   janela.setMenuBarVisibility(false);   // sem a barra File/Edit/View/Window (nem com Alt); F11, Ctrl+R e zoom continuam
   // barra de título própria: avisa a página quando maximiza ou entra em tela cheia
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen'])
