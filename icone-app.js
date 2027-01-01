@@ -6,7 +6,14 @@ const fs = require('fs');
 
 const PADRAO = 'classico';
 
-function criarIcones({ app, shell, janelas, registrar = () => {}, plataforma = process.platform }) {
+// avisa o Windows que ícones mudaram, para ele largar o cache (SHCNE_ASSOCCHANGED)
+let shChangeNotify = null;
+function avisarExplorer() {
+  if (!shChangeNotify) shChangeNotify = require('koffi').load('shell32.dll').func('void __stdcall SHChangeNotify(long event, uint flags, void *a, void *b)');
+  shChangeNotify(0x08000000, 0, null, null);
+}
+
+function criarIcones({ app, shell, janelas, registrar = () => {}, plataforma = process.platform, avisar = avisarExplorer }) {
   const pasta = app.isPackaged ? path.join(process.resourcesPath, 'icones') : path.join(__dirname, 'icones');
   const salvo = () => path.join(app.getPath('userData'), 'icone.json');
   let lista = [];
@@ -36,7 +43,14 @@ function criarIcones({ app, shell, janelas, registrar = () => {}, plataforma = p
     }
   }
 
-  function aplicar() {
+  // o Windows só relê o ícone quando o botão da barra de tarefas nasce de novo
+  function recriarBotao(j) {
+    if (!j || j.isDestroyed() || !j.isVisible()) return;
+    j.setSkipTaskbar(true);
+    setTimeout(() => { if (!j.isDestroyed()) j.setSkipTaskbar(false); }, 200);
+  }
+
+  function aplicar(trocou = false) {
     const windows = plataforma === 'win32' && app.isPackaged;
     const arquivo = atual === PADRAO ? process.execPath : path.join(pasta, atual + '.ico');
     for (const j of janelas()) {
@@ -46,14 +60,18 @@ function criarIcones({ app, shell, janelas, registrar = () => {}, plataforma = p
         if (windows) j.setAppDetails({ appId: 'com.nx.plus', appIconPath: arquivo, appIconIndex: 0, relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: 'NX+' });
       } catch (e) { registrar('ícone da janela: ' + e.message); }
     }
-    if (windows) atalhos(arquivo);
+    if (!windows) return;
+    atalhos(arquivo);
+    if (!trocou) return;
+    try { avisar(); } catch (e) { registrar('cache de ícones: ' + e.message); }
+    for (const j of janelas()) recriarBotao(j);
   }
 
   function escolher(id) {
     if (!existe(id)) return { ok: false };
     atual = id;
     try { fs.writeFileSync(salvo(), JSON.stringify({ id })); } catch (e) { registrar('salvar ícone: ' + e.message); }
-    aplicar();
+    aplicar(true);
     return { ok: true, atual };
   }
 
